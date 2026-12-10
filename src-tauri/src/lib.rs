@@ -210,6 +210,9 @@ async fn send_message(
     let exe: PathBuf = if codex_mode {
         cli::find("codex").ok_or("Codex를 찾지 못했습니다. 설치한 뒤 다시 확인을 눌러 주세요.")?
     } else if gemini_mode {
+        if !GEMINI_ENABLED {
+            return Err("Gemini CLI는 2026년 6월 개인 계정 서비스가 끝났어요. Claude Code나 Codex를 골라 주세요.".into());
+        }
         cli::find("gemini").ok_or("Gemini CLI를 찾지 못했습니다. 설치한 뒤 다시 확인을 눌러 주세요.")?
     } else {
         cli::find("claude").ok_or("Claude Code를 찾지 못했습니다. 설치한 뒤 다시 확인을 눌러 주세요.")?
@@ -279,8 +282,16 @@ fn harness_status(dir: String) -> HarnessStatus {
         installed: harness::installed(p),
         version: std::fs::read_to_string(p.join(".harness/VERSION")).ok().map(|v| v.trim().to_string()),
         trust: harness::trust_state(p),
-        gemini_installed: cli::find("gemini").is_some(),
+        gemini_installed: gemini_on(),
     }
+}
+
+/// Gemini CLI는 2026-06-18부터 개인 계정 요청을 받지 않는다 (Antigravity CLI로 전환). 지인 베타(개인 계정)에서는 끈다.
+/// 코드는 유료 API 키 사용자용으로 남겨 두고, Antigravity 지원 때 다시 정한다.
+pub const GEMINI_ENABLED: bool = false;
+
+fn gemini_on() -> bool {
+    GEMINI_ENABLED && cli::find("gemini").is_some()
 }
 
 fn install_targets(gemini_installed: bool) -> &'static str {
@@ -292,7 +303,7 @@ fn install_targets(gemini_installed: bool) -> &'static str {
 async fn harness_install(dir: String, dev: bool) -> Result<String, String> {
     let packs = if dev { "core,dev" } else { "core" };
     // 설치된 AI 도구에 맞춰 (claude·codex는 항상, gemini는 설치돼 있을 때만)
-    let targets = install_targets(cli::find("gemini").is_some());
+    let targets = install_targets(gemini_on());
     let (ok, out) = harness::run(Path::new(&dir), &["install", ".", "--packs", packs, "--targets", targets]).await?;
     if ok { Ok(out) } else { Err(out) }
 }
@@ -301,7 +312,7 @@ async fn harness_install(dir: String, dev: bool) -> Result<String, String> {
 #[tauri::command]
 async fn harness_trust(dir: String) -> Result<String, String> {
     let mut args = vec!["trust", ".", "--claude", "--codex"];
-    if cli::find("gemini").is_some() {
+    if gemini_on() {
         args.push("--gemini");
     }
     let (ok, out) = harness::run(Path::new(&dir), &args).await?;

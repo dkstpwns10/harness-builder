@@ -11,6 +11,7 @@ export const ko = {
     loginUnknown: "설치됨 · 로그인 확인 못 함",
     notInstalled: "설치 안 됨",
     engineHeading: "함께 일할 AI",
+    geminiEnded: "Gemini CLI는 2026년 6월 개인 계정 서비스가 끝나 Antigravity로 바뀌었어요. Antigravity 지원은 준비 중이에요.",
     engineUnavailable: "설치·로그인이 필요해요",
     engineSwitched: (name: string) => `${name}로 바꿨어요. 새 대화로 시작해요.`,
   },

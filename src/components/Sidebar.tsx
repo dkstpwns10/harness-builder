@@ -57,7 +57,7 @@ export function Sidebar({ engine, engineNote, onEngine, clis, onRecheck, folder,
           </button>
         </div>
         <ul className="cli-list">
-          {(clis ?? (["claude", "codex", "gemini"] as const).map((id) => ({ id, installed: false, path: null, version: null, login: "unknown" as const }))).map((c) => (
+          {(clis?.filter((c) => c.id !== "gemini") ?? (["claude", "codex"] as const).map((id) => ({ id, installed: false, path: null, version: null, login: "unknown" as const }))).map((c) => (
             <li key={c.id} className="cli-row">
               {clis === null ? <span className="mark-pending" aria-hidden /> : <MarkCell mark={markOf(c)} />}
               <span className="cli-name">{ko.clis.names[c.id]}</span>
@@ -69,7 +69,7 @@ export function Sidebar({ engine, engineNote, onEngine, clis, onRecheck, folder,
 
       <fieldset className="cover-section engine" disabled={clis === null}>
         <legend>{ko.clis.engineHeading}</legend>
-        {(["claude", "codex", "gemini"] as const).map((id) => {
+        {(["claude", "codex"] as const).map((id) => {
           const c = clis?.find((x) => x.id === id);
           const usable = !!c?.installed && c.login !== "no";
           return (
@@ -81,6 +81,7 @@ export function Sidebar({ engine, engineNote, onEngine, clis, onRecheck, folder,
             </label>
           );
         })}
+        <p className="engine-sub gemini-note">{ko.clis.geminiEnded}</p>
         {engineNote && <p className="engine-note" role="status">{engineNote}</p>}
       </fieldset>
 

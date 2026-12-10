@@ -1,0 +1,198 @@
+# 하네스 정의 원본. `harness generate`가 이 파일과 .harness/rules/, .harness/agents/, .harness/skills/ 에서
+# AGENTS.md, CLAUDE.md, .claude/, .codex/, .agents/skills/ 를 만든다. 생성물은 직접 고치지 않는다.
+version = "0.3.0"
+
+# 켜진 팩. core = 분야 중립(작업 등급, 결정 구분, 완료 판정, 기억, 안전), dev = 소프트웨어 개발.
+# 팩을 빼면 그 팩의 규칙·skill·agent·권한이 생성물에서 빠진다 (원본 파일은 남는다).
+packs = ["core", "dev"]
+
+# 생성 대상 CLI
+targets = ["claude", "codex"]
+
+[budget]
+# 항상 로드되는 진입 문서(AGENTS.md + CLAUDE.md 전용 부분)의 줄 수 상한. 넘으면 generate --check와 selftest가 실패한다.
+always_lines = 100
+
+[safety]
+# 비개발자용 안전망 (guard-paths hook). backup: 파일을 고치기 전 원본을 .harness/state/backup/ 에 보관 (.harness/restore 로 되돌림).
+# workspace_only: 작업 폴더(와 시스템 임시 폴더) 밖의 파일 수정을 막는다.
+backup = true
+workspace_only = true
+
+[codex]
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+
+# ---- Skill 표 (AGENTS.md의 Skill 절). 이름은 .harness/skills/<name>/ 원본과 맞춘다.
+[[skills]]
+pack = "dev"
+kind = "Workflow"
+names = ["feature", "bugfix", "refactor", "investigate", "requirements"]
+when = "해당 종류의 작업을 시작할 때"
+
+[[skills]]
+pack = "core"
+kind = "Workflow"
+names = ["task-resume", "task-done"]
+when = "새 세션에서 재개 / 완료 판정"
+
+[[skills]]
+pack = "dev"
+kind = "지식"
+names = ["coding"]
+when = "코드를 작성·수정할 때"
+
+[[skills]]
+pack = "dev"
+kind = "지식"
+names = ["testing"]
+when = "테스트 작성, 검증 실행, 테스트 파일 변경 시"
+
+[[skills]]
+pack = "dev"
+kind = "지식"
+names = ["reviewing"]
+when = "리뷰할 때"
+
+[[skills]]
+pack = "dev"
+kind = "지식"
+names = ["git-rules"]
+when = "commit·branch·checkpoint·되돌리기"
+
+[[skills]]
+pack = "core"
+kind = "개선"
+names = ["retro"]
+when = "사용자가 회고를 요청할 때 — 세션 기록에서 하네스·저장소 개선 후보를 찾는다"
+
+[[skills]]
+pack = "core"
+kind = "설정"
+names = ["harness-start"]
+when = "하네스를 처음 설정할 때 — 일, 결과물, 지킬 것, 완료 확인 방법을 묻고 프로젝트 규칙 초안을 만든다"
+
+[[skills]]
+pack = "dev"
+kind = "설정"
+names = ["harness-init"]
+when = "개발 프로젝트 도입 시 1회 — 검증 명령, baseline, codemap"
+
+# ---- 명령 권한. decision: allow(묻지 않음) | ask(확인) | deny(금지).
+# command의 {a|b}는 대안. args: none(인자 없음) | any(인자 있음) | optional(둘 다). deny는 항상 접두어 일치.
+# Claude: permissions.allow/ask/deny 로, Codex: .codex/rules/harness.rules 로 간다 (Codex는 sandbox가 있어 allow는 만들지 않는다).
+# claude_extra: 인자 순서가 다른 변형 (Claude 패턴 그대로). 그 밖의 변형은 guard-bash hook이 잡는다.
+[[permissions]]
+pack = "dev"
+decision = "allow"
+command = ".harness/verify"
+args = "optional"
+
+[[permissions]]
+pack = "dev"
+decision = "allow"
+command = ".harness/sync --check"
+args = "none"
+
+[[permissions]]
+pack = "dev"
+decision = "allow"
+command = ".harness/memory-check"
+args = "optional"
+
+[[permissions]]
+pack = "core"
+decision = "allow"
+command = ".harness/manifest"
+args = "none"
+
+[[permissions]]
+pack = "core"
+decision = "allow"
+command = ".harness/manifest -q"
+args = "none"
+
+[[permissions]]
+pack = "dev"
+decision = "allow"
+command = "git {status|diff|log|show}"
+args = "any"
+
+[[permissions]]
+pack = "dev"
+decision = "ask"
+command = "git {commit|push|merge|stash|restore|checkout|switch}"
+reason = "사용자 승인 후 실행 (.harness/skills/git-rules)."
+match = ["git commit -m x", "git push origin main"]
+not_match = ["git status"]
+
+[[permissions]]
+pack = "dev"
+decision = "ask"
+command = "git branch -d"
+codex = false
+
+[[permissions]]
+pack = "core"
+decision = "ask"
+command = ".harness/sync"
+args = "none"
+codex = false
+
+[[permissions]]
+pack = "core"
+decision = "ask"
+command = "{.harness/memory-check|.harness/manifest} {--stamp|--update}"
+args = "none"
+reason = "기억·하네스 지문 갱신은 대조/검토 후 사용자 승인으로만 (.harness/workflows/memory.md, README 업데이트 절차)."
+match = [".harness/manifest --update", ".harness/memory-check --stamp"]
+not_match = [".harness/manifest -q"]
+
+# 되돌리기는 되돌리기 전 상태도 보관하므로 그 자체로 되돌릴 수 있다 → 묻지 않는다
+[[permissions]]
+pack = "core"
+decision = "allow"
+command = ".harness/restore"
+args = "optional"
+
+[[permissions]]
+pack = "core"
+decision = "ask"
+command = ".harness/sync --remove"
+codex = false
+
+[[permissions]]
+pack = "dev"
+decision = "deny"
+command = "git push {--force|-f|--force-with-lease}"
+claude_extra = ["Bash(git push * --force*)", "Bash(git push * -f)"]
+reason = "force push 금지. 필요하면 사용자가 직접 실행한다."
+match = ["git push --force origin main"]
+not_match = ["git push origin main"]
+
+[[permissions]]
+pack = "dev"
+decision = "deny"
+command = "git reset --hard"
+reason = "미커밋 변경 손실. 되돌릴 파일 목록을 사용자에게 보여주고 직접 실행을 요청한다."
+match = ["git reset --hard HEAD"]
+not_match = ["git reset HEAD file.txt"]
+
+[[permissions]]
+pack = "dev"
+decision = "deny"
+command = "git {clean|rebase|filter-branch}"
+reason = "추적되지 않은 파일 삭제 / history 재작성은 사용자가 직접 실행한다."
+match = ["git clean -fd", "git rebase -i HEAD~2"]
+
+[[permissions]]
+pack = "dev"
+decision = "deny"
+command = "git branch -D"
+codex = false
+
+# ---- 파일 권한 (Claude Read/Edit 규칙, gitignore 문법, !는 예외). Codex는 guard-paths hook이 담당한다.
+[[files]]
+pack = "core"
+deny_read = [".env", ".env.*", "!.env.example", "!.env.sample", "*.pem", "id_rsa*", "id_ed25519*"]
+deny_edit = [".env", ".env.*", "!.env.example", "!.env.sample", "*.pem"]

@@ -1,0 +1,497 @@
+#!/bin/sh
+# 하네스 스크립트 자체 시험. 프로젝트를 건드리지 않도록 임시 복사본에서 돈다.
+# usage: .harness/selftest        (하네스를 고친 뒤, 템플릿을 업데이트한 뒤 실행)
+# exit 0 = 전부 통과, 1 = 실패 있음
+
+SRC=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+TMP=$(mktemp -d) || exit 1
+trap 'rm -rf "$TMP"' EXIT
+W="$TMP/my project"                      # 공백이 든 경로에서도 동작해야 한다
+mkdir -p "$W"
+for f in AGENTS.md CLAUDE.md .harness .claude .agents .codex; do
+  [ -e "$SRC/$f" ] && cp -R "$SRC/$f" "$W/"
+done
+cd "$W" || exit 1
+rm -rf .harness/state; mkdir -p .harness/state
+# 프로젝트가 채운 설정이 시험에 섞이지 않게 비운다
+printf 'QUICK_CMD=""\nFULL_CMD=""\nVERIFY_TIMEOUT=0\n' > .harness/project/verify.conf
+printf '# Code Map\n\nLast verified: (미작성)\n' > .harness/project/codemap.md
+rm -f .harness/project/codemap.lock
+
+PASS=0; FAIL=0
+ok()  { PASS=$((PASS + 1)); }
+bad() { FAIL=$((FAIL + 1)); echo "FAIL: $*"; }
+expect_rc() { # expect_rc <want> <label> <cmd...>
+  want=$1; label=$2; shift 2
+  "$@" >"$TMP/out" 2>&1; rc=$?
+  if [ "$rc" -eq "$want" ]; then ok; else bad "$label (rc=$rc, want $want)"; fi
+}
+expect_out() { # expect_out <pattern> <label>   (직전 expect_rc의 출력에서 찾는다)
+  if grep -q -- "$1" "$TMP/out"; then ok; else bad "$2 (출력에 '$1' 없음)"; fi
+}
+refute_out() { if grep -q -- "$1" "$TMP/out"; then bad "$2 (출력에 '$1' 있음)"; else ok; fi; }
+
+# ---------- verify ----------
+expect_rc 2 "verify: 미설정은 exit 2" sh .harness/verify quick
+expect_out "VERIFY: NOT_CONFIGURED" "verify: NOT_CONFIGURED 표기"
+expect_rc 2 "verify: 잘못된 모드" sh .harness/verify nope
+printf 'QUICK_CMD='"'"'echo "scope=[$VERIFY_SCOPE]"'"'"'\nFULL_CMD="echo boom; exit 3"\nVERIFY_TIMEOUT=0\n' > .harness/project/verify.conf
+expect_rc 0 "verify: 통과" sh .harness/verify quick
+expect_out "VERIFY: PASS mode=quick scope=all" "verify: PASS 줄"
+expect_rc 0 "verify: scope 전달" sh .harness/verify quick :app
+expect_out "scope=\[:app\]" "verify: VERIFY_SCOPE가 명령에 전달됨"
+expect_out "VERIFY: PASS mode=quick scope=:app" "verify: scope 표기"
+expect_rc 1 "verify: 실패는 exit 1" sh .harness/verify full
+expect_out "VERIFY: FAIL mode=full exit=3" "verify: FAIL 줄과 원래 exit code"
+expect_out "boom" "verify: 실패 출력 인용"
+[ -f .harness/state/last-verify.log ] && ok || bad "verify: 로그 파일 생성"
+printf 'QUICK_CMD="sleep 20"\nFULL_CMD=""\nVERIFY_TIMEOUT=1\n' > .harness/project/verify.conf
+T0=$(date +%s); expect_rc 1 "verify: 시간 초과는 실패" sh .harness/verify quick; T1=$(date +%s)
+expect_out "reason=timeout" "verify: timeout 표기"
+[ $((T1 - T0)) -lt 10 ] && ok || bad "verify: timeout이 명령을 끊지 못함 ($((T1 - T0))s)"
+printf 'QUICK_CMD="true"\nFULL_CMD="true"\nVERIFY_TIMEOUT=60\n' > .harness/project/verify.conf
+T0=$(date +%s); sh .harness/verify quick | tail -n 1 > "$TMP/out"; T1=$(date +%s)
+expect_out "VERIFY: PASS" "verify: 시간 제한이 켜져 있어도 통과"
+[ $((T1 - T0)) -lt 10 ] && ok || bad "verify: 파이프로 받을 때 시간 제한만큼 멈춤 ($((T1 - T0))s)"
+sleep 1; pgrep -f "sleep 60" >/dev/null 2>&1 && bad "verify: 감시용 sleep 프로세스가 남음" || ok
+printf 'QUICK_CMD="true"\nFULL_CMD="true"\nVERIFY_TIMEOUT=0\n' > .harness/project/verify.conf
+rm -f .harness/state/last-verify.stamp
+expect_rc 1 "verify status: 기록이 없으면 exit 1" sh .harness/verify status
+expect_out "EVIDENCE: NONE" "verify status: NONE 표기"
+sh .harness/verify quick >/dev/null 2>&1
+expect_rc 0 "verify status: git 없으면 확인 불가지만 exit 0" sh .harness/verify status
+expect_out "EVIDENCE: UNKNOWN mode=quick result=PASS" "verify status: UNKNOWN 표기"
+
+# ---------- guard-bash ----------
+gb() { printf '{"tool_name":"Bash","tool_input":{"command":"%s","description":"x"}}' "$1" | sh .harness/hooks/guard-bash.sh >/dev/null 2>&1; echo $?; }
+blocked() { [ "$(gb "$1")" = 2 ] && ok || bad "guard-bash: 차단해야 함: $1"; }
+allowed() { [ "$(gb "$1")" = 0 ] && ok || bad "guard-bash: 통과해야 함: $1"; }
+blocked "git push --force origin main"
+blocked "git push origin main --force-with-lease"
+blocked "git push -f"
+blocked "cd sub && git reset --hard HEAD~1"
+blocked "git clean -fd"
+blocked "git checkout -- ."
+blocked "git restore ."
+blocked "git rebase -i HEAD~3"
+blocked "git branch -D feature"
+blocked "sudo git reset --hard"
+blocked "rm -rf /"
+blocked "rm -rf ~"
+blocked "rm -fr ."
+blocked "rm -rf *"
+blocked "cat .env"
+blocked "cat config/.env.production"
+blocked "head -n 3 secrets/server.pem"
+blocked "grep KEY .env"
+blocked "source .env"
+blocked "for k in A B; do if grep -q \"^$k=\" .env; then echo ok; fi; done"
+blocked "if cat .env; then true; fi"
+blocked "printenv"
+blocked "env"
+blocked "env | grep AWS"
+blocked "echo \$API_KEY"
+blocked "echo \${DB_PASSWORD}"
+blocked "git add -A"
+blocked "git add ."
+blocked "git add .env"
+blocked "psql -h prod-db.internal -c 'select 1'"
+blocked "./gradlew bootRun -Dspring.profiles.active=prod"
+blocked "mysql --host=production.db.example.com"
+blocked "kubectl --context prod-cluster delete pod x"
+blocked "curl -X DELETE https://api.prod.example.com/users/1"
+allowed "git push origin main"
+allowed "git status"
+allowed "git reset HEAD src/A.kt"
+allowed "git restore src/A.kt"
+allowed "git checkout main"
+allowed "git add src/A.kt .env.example"
+allowed "git commit -m 'fix: git reset --hard 설명 추가'"
+allowed "git commit -m 'docs: cat .env 금지 안내'"
+allowed "git log --grep='rm -rf /'"
+allowed "grep -rn printenv docs"
+allowed "rm -rf build"
+allowed "rm -rf ./build/tmp"
+allowed "rm -f a.txt"
+allowed "cat .env.example"
+allowed "ls -la .env"
+allowed "cat src/environment.kt"
+allowed "env FOO=bar ./gradlew test"
+allowed "echo .env >> .gitignore"
+allowed "./gradlew test"
+allowed "npm run test -- --env=jsdom"
+allowed "cat docs/production-db-guide.md"
+
+# ---------- guard-paths ----------
+gp() { printf '%s' "$1" | CLAUDE_PROJECT_DIR=/p HARNESS_UNLOCK="$2" sh .harness/hooks/guard-paths.sh >/dev/null 2>&1; echo $?; }
+pe() { [ "$(gp "$2" "$3")" = "$1" ] && ok || bad "guard-paths: want $1: $2 (unlock='$3')"; }
+ed() { printf '{"tool_name":"Edit","tool_input":{"file_path":"/p/%s"}}' "$1"; }
+pe 0 "$(ed src/A.kt)"
+pe 0 "$(ed .env.example)"
+pe 0 "$(ed .harness/project/verify.conf)"
+pe 0 "$(ed .harness/state/current.md)"
+pe 0 "$(ed docs/prd/x.md)"
+pe 2 "$(ed .env)"
+pe 2 "$(ed app/.env.local)"
+pe 2 "$(ed certs/server.pem)"
+pe 2 "$(ed .git/config)"
+pe 2 "$(ed AGENTS.md)"
+pe 2 "$(ed CLAUDE.md)"
+pe 2 "$(ed .harness/workflows/bugfix.md)"
+pe 2 "$(ed .claude/settings.json)"
+pe 2 "$(ed .agents/skills/x/SKILL.md)"
+pe 0 "$(ed AGENTS.md)" 1
+pe 2 "$(ed .env)" 1
+pe 2 '{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"/p/.harness/x.ipynb"}}'
+pe 0 '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Update File: src/A.kt\n@@\n-a\n+b\n*** End Patch"}}'
+pe 2 '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Update File: src/A.kt\n@@\n*** Update File: AGENTS.md\n@@\n*** End Patch"}}'
+pe 2 '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: .env\n+X=1\n*** End Patch"}}'
+
+# ---------- 안전망 (0.3.0): 작업 폴더 밖 차단, 수정 전 원본 보관, 되돌리기 ----------
+pe 2 '{"tool_name":"Write","tool_input":{"file_path":"/etc/hosts"}}'
+pe 2 '{"tool_name":"Write","tool_input":{"file_path":"/p/../outside.txt"}}'
+pe 0 '{"tool_name":"Write","tool_input":{"file_path":"/tmp/harness-selftest-scratch.txt"}}'
+pe 2 '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: ../escape.txt\n+x\n*** End Patch"}}'
+bk() { printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/%s"}}' "$W" "$1" | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/guard-paths.sh >/dev/null 2>&1; }
+mkdir -p notes; echo v1 > notes/a.txt
+bk notes/a.txt; echo v2 > notes/a.txt
+bk notes/a.txt; bk notes/a.txt; echo v3 > notes/a.txt
+bk notes/new.txt; echo n > notes/new.txt
+[ "$(grep -c '	notes/a.txt	' .harness/state/backup/index.tsv 2>/dev/null)" = 2 ] && ok || bad "backup: 같은 내용은 한 번만 보관"
+expect_rc 0 "restore --list" sh .harness/restore --list
+expect_out "notes/a.txt" "restore --list: 보관된 파일"
+expect_out "없던 파일" "restore --list: 새로 만든 파일 표시"
+expect_rc 0 "restore <파일>: 가장 최근 보관본" sh .harness/restore notes/a.txt
+[ "$(cat notes/a.txt)" = v2 ] && ok || bad "restore <파일>: v2로 되돌림 ($(cat notes/a.txt))"
+expect_rc 0 "restore <번호>" sh .harness/restore 1
+[ "$(cat notes/a.txt)" = v1 ] && ok || bad "restore <번호>: v1로 되돌림"
+grep -q '	notes/a.txt	[^-]' .harness/state/backup/index.tsv && [ "$(grep -c '	notes/a.txt	' .harness/state/backup/index.tsv)" -ge 4 ] && ok || bad "restore: 되돌리기 전 상태도 보관"
+expect_rc 0 "restore: 새로 만든 파일" sh .harness/restore notes/new.txt
+[ ! -e notes/new.txt ] && ok || bad "restore: 없던 파일은 지움"
+expect_rc 1 "restore: 없는 대상" sh .harness/restore nosuch.txt
+printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/.harness/state/x.md"}}' "$W" | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/guard-paths.sh >/dev/null 2>&1
+grep -q '.harness/state/x.md' .harness/state/backup/index.tsv && bad "backup: .harness/state는 보관하지 않음" || ok
+rm -rf notes .harness/state/backup
+
+# ---------- sync ----------
+expect_rc 0 "sync --check: 처음엔 일치" sh .harness/sync --check
+mkdir -p .harness/project/skills/myproj
+printf -- '---\nname: myproj\ndescription: test\n---\nbody\n' > .harness/project/skills/myproj/SKILL.md
+expect_rc 1 "sync --check: 프로젝트 skill 추가 후 어긋남" sh .harness/sync --check
+expect_rc 0 "sync: 복사" sh .harness/sync
+[ -f .claude/skills/myproj/SKILL.md ] && [ -f .agents/skills/myproj/SKILL.md ] && ok || bad "sync: 프로젝트 skill이 두 위치에 복사됨"
+echo "edit" >> .harness/skills/coding/SKILL.md
+expect_rc 1 "sync --check: 원본 수정 후 어긋남" sh .harness/sync --check
+sh .harness/sync >/dev/null
+expect_rc 0 "sync --check: 다시 일치" sh .harness/sync --check
+expect_rc 0 "sync --remove: skill 삭제" sh .harness/sync --remove myproj
+[ ! -d .claude/skills/myproj ] && [ ! -d .agents/skills/myproj ] && [ ! -d .harness/project/skills/myproj ] && ok || bad "sync --remove: 세 위치에서 모두 삭제"
+expect_rc 1 "sync --remove: 없는 skill" sh .harness/sync --remove nosuch
+expect_rc 2 "sync --remove: 경로 문자는 거부" sh .harness/sync --remove ../x
+expect_rc 0 "sync --check: 삭제 후 일치" sh .harness/sync --check
+mkdir -p .harness/project/skills/ui
+printf -- '---\nname: ui\ndescription: test\n---\nbody\n' > .harness/project/skills/ui/SKILL.md
+: > .harness/project/skills/ui/USER_INVOKED
+sh .harness/sync >/dev/null
+sed -n 2,4p .claude/skills/ui/SKILL.md > "$TMP/out"; expect_out "^disable-model-invocation: true" "sync: USER_INVOKED → Claude frontmatter 주입"
+grep -q 'disable-model-invocation' .agents/skills/ui/SKILL.md && bad "sync: Codex 복사본에는 Claude 필드를 넣지 않음" || ok
+grep -q 'allow_implicit_invocation: false' .agents/skills/ui/agents/openai.yaml 2>/dev/null && ok || bad "sync: USER_INVOKED → Codex openai.yaml 정책"
+[ ! -e .claude/skills/ui/USER_INVOKED ] && [ ! -e .agents/skills/ui/USER_INVOKED ] && ok || bad "sync: 마커 파일은 복사하지 않음"
+grep -q 'disable-model-invocation' .harness/project/skills/ui/SKILL.md && bad "sync: 원본 frontmatter는 그대로" || ok
+expect_rc 0 "sync --check: 변환 후에도 일치" sh .harness/sync --check
+rm .harness/project/skills/ui/USER_INVOKED
+expect_rc 1 "sync --check: 마커 제거 후 어긋남" sh .harness/sync --check
+sh .harness/sync --remove ui >/dev/null
+for d in .harness/skills/*/; do
+  head -n 1 "$d/SKILL.md" | grep -q '^---$' && grep -q '^name: ' "$d/SKILL.md" && grep -q '^description: ' "$d/SKILL.md" && ok || bad "skill frontmatter: $d"
+done
+
+# ---------- generate (0.3.0: 원본 하나에서 CLI별 파일 전체) ----------
+H=.harness/bin/harness
+if [ -x "$H" ] && [ -f .harness/harness.toml ]; then
+  expect_rc 0 "generate --check: 저장소의 생성물이 원본과 일치" "$H" generate --check
+  cp .harness/harness.toml "$TMP/def.bak"; cp AGENTS.md "$TMP/agents.gen.bak"
+  # 개발 팩을 끄면 개발 규칙·skill·agent·권한이 빠지고 핵심은 남는다
+  sed 's/^packs = .*/packs = ["core"]/' "$TMP/def.bak" > .harness/harness.toml
+  expect_rc 0 "generate: core만" "$H" generate
+  grep -q "Triage 먼저" AGENTS.md && grep -q "완료는 근거로 판정" AGENTS.md && ok || bad "generate core: 핵심 규칙 유지"
+  grep -q "Final PRD" AGENTS.md && bad "generate core: 개발 규칙(PRD)은 빠짐" || ok
+  grep -q "금지된 실패 대응" AGENTS.md && bad "generate core: 개발 절(금지된 실패 대응)은 빠짐" || ok
+  [ ! -e .claude/agents/reviewer.md ] && [ ! -e .codex/agents/reviewer.toml ] && ok || bad "generate core: 개발 agent 파일 삭제"
+  [ ! -d .claude/skills/feature ] && [ -f .claude/skills/task-done/SKILL.md ] && [ -f .agents/skills/task-done/SKILL.md ] && ok || bad "generate core: 개발 skill만 빠짐"
+  grep -q 'git reset --hard' .claude/settings.json && bad "generate core: 개발 권한은 빠짐" || ok
+  grep -q 'Read(.env)' .claude/settings.json && ok || bad "generate core: 핵심 파일 권한 유지"
+  grep -q '^1\. \*\*Triage' AGENTS.md && grep -Eq '^[0-9]+\. \*\*막히면 멈춘다' AGENTS.md && ok || bad "generate core: 규칙 번호를 다시 매김"
+  cp "$TMP/def.bak" .harness/harness.toml; "$H" generate >/dev/null
+  cmp -s AGENTS.md "$TMP/agents.gen.bak" && [ -f .claude/agents/reviewer.md ] && ok || bad "generate: 팩을 다시 켜면 원래대로"
+  # 경로별 규칙 / 조건 규칙 / 필요할 때 읽는 규칙
+  mkdir -p .harness/project/rules
+  printf -- '---\nload: paths\npaths: ["**/*.kt", "build.gradle.kts"]\n---\nKotlin 파일은 ktlint 규칙을 따른다.\n' > .harness/project/rules/kotlin-style.md
+  printf -- '---\nload: when\nwhen: tier=FULL\n---\nFULL 작업은 설계 승인 전에 구현하지 않는다.\n' > .harness/project/rules/full-gate.md
+  printf -- '---\nload: on-demand\ntitle: 배포 절차\nwhen_to_read: 배포를 요청받았을 때\n---\n배포는 사용자가 직접 한다.\n' > .harness/project/rules/deploy.md
+  "$H" generate >/dev/null
+  grep -q '"\*\*/\*\.kt"' .claude/rules/kotlin-style.md 2>/dev/null && grep -q 'ktlint' .claude/rules/kotlin-style.md && ok || bad "generate paths: Claude .claude/rules 에 paths 지정"
+  grep -q 'kotlin-style](.harness/project/rules/kotlin-style.md)' AGENTS.md && ok || bad "generate paths: 진입 문서에 경로 목록 (Codex용)"
+  grep -q 'ktlint' AGENTS.md && bad "generate paths: 본문은 진입 문서에 넣지 않음" || ok
+  grep -q '\[배포 절차\](.harness/project/rules/deploy.md) — 배포를 요청받았을 때' AGENTS.md && ok || bad "generate on-demand: 링크만"
+  grep -q '설계 승인 전에' AGENTS.md && bad "generate when: 진입 문서에 넣지 않음" || ok
+  printf '# Current Task\n- Task: t\n- Triage / Workflow: FULL / feature\n' > .harness/state/current.md
+  CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh </dev/null > "$TMP/out" 2>&1
+  expect_out "FULL 작업은 설계 승인 전에" "session-start when: 조건이 맞으면 주입"
+  printf '# Current Task\n- Task: t\n- Triage / Workflow: LIGHT / feature\n' > .harness/state/current.md
+  CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh </dev/null > "$TMP/out" 2>&1
+  refute_out "설계 승인 전에" "session-start when: 조건이 아니면 넣지 않음"
+  rm -rf .harness/project/rules .harness/state/current.md; "$H" generate >/dev/null
+  [ ! -e .claude/rules/kotlin-style.md ] && ok || bad "generate: 원본이 사라진 생성물은 지움"
+  # 항상 로드되는 분량 예산
+  sed 's/^always_lines = .*/always_lines = 10/' "$TMP/def.bak" > .harness/harness.toml
+  expect_rc 1 "generate --check: 예산 초과는 실패" "$H" generate --check
+  expect_out "over budget 10" "generate: 예산 초과 안내"
+  cp "$TMP/def.bak" .harness/harness.toml
+  echo "<!-- 손으로 고침 -->" >> AGENTS.md
+  expect_rc 1 "generate --check: 손으로 고친 생성물 감지" "$H" generate --check
+  expect_out "out of date: AGENTS.md" "generate --check: 어긋난 파일 이름"
+  "$H" generate >/dev/null
+
+  # ---------- install / upgrade (0.3.0) ----------
+  I="$TMP/inst dir"
+  expect_rc 0 "install: core 팩만" "$H" install "$I" --packs core
+  [ -f "$I/AGENTS.md" ] && [ -x "$I/.harness/bin/harness" ] && [ -f "$I/.harness/template.lock" ] && [ -x "$I/.harness/verify" ] && ok || bad "install: 진입 문서·바이너리·lock·실행 권한"
+  grep -q "Final PRD" "$I/AGENTS.md" && bad "install core: 개발 규칙 없음" || ok
+  grep -q '^\.harness/bin/$' "$I/.gitignore" && ok || bad "install: .gitignore에 바이너리·상태 제외"
+  expect_rc 1 "install: 이미 설치된 폴더는 거부" "$H" install "$I"
+  setlock() { awk -v f="$1" -v s="$2" 'BEGIN{FS=OFS="\t"} $2==f{$1=s} {print}' "$I/.harness/template.lock" > "$TMP/lock" && cp "$TMP/lock" "$I/.harness/template.lock"; }
+  OLD=$(printf 'old\n' | cksum | cut -d' ' -f1)
+  echo "- 내가 더한 규칙" >> "$I/.harness/rules/core/r20-decisions.md"           # 사용자 수정
+  F=.harness/workflows/escalation.md; printf 'old\n' > "$I/$F"; setlock "$F" "$OLD"   # 템플릿만 바뀐 경우
+  G=.harness/workflows/memory.md; printf 'mine\n' > "$I/$G"; setlock "$G" "$OLD"      # 둘 다 바뀐 경우
+  rm "$I/.harness/skills/retro/SKILL.md"                                             # 사용자가 지운 파일
+  expect_rc 0 "upgrade" "$H" upgrade "$I"
+  expect_out "사용자 수정 유지 2" "upgrade: 사용자 수정 수 (규칙 + packs를 고른 harness.toml)"
+  grep -q "내가 더한 규칙" "$I/.harness/rules/core/r20-decisions.md" && grep -q "내가 더한 규칙" "$I/AGENTS.md" && ok || bad "upgrade: 사용자 수정 유지 + 생성물 반영"
+  cmp -s "$I/$F" "$F" && ok || bad "upgrade: 사용자가 안 고친 파일은 새 버전으로"
+  [ "$(cat "$I/$G")" = mine ] && [ -f "$I/.harness/state/upgrade/$G" ] && ok || bad "upgrade: 충돌은 지금 파일을 두고 새 버전을 따로 남김"
+  expect_out "충돌 — $G" "upgrade: 충돌 알림"
+  [ ! -e "$I/.harness/skills/retro/SKILL.md" ] && ok || bad "upgrade: 사용자가 지운 파일은 다시 만들지 않음"
+  (cd "$I" && .harness/bin/harness generate --check >/dev/null) && ok || bad "upgrade 후 generate --check 일치"
+  # 팩 보충 skill: core만 켠 곳에는 개발 내용이 없다
+  grep -q 'verify' "$I/.claude/skills/task-done/SKILL.md" && bad "core: task-done에 개발 검증 문장 없음" || ok
+  grep -q '개발 팩: 검증 근거' .claude/skills/task-done/SKILL.md && grep -q '개발 팩: 검증 근거' .agents/skills/task-done/SKILL.md && ok || bad "dev: task-done에 SKILL.dev.md 보충이 붙음"
+  [ ! -e .claude/skills/task-done/SKILL.dev.md ] && ok || bad "보충 파일 자체는 복사하지 않음"
+  [ -f "$I/.claude/skills/harness-start/SKILL.md" ] && [ ! -e "$I/.claude/skills/harness-init" ] && ok || bad "core: harness-start만 있고 harness-init(개발)은 없음"
+  # 폴더 신뢰 등록 (사용자 전역 설정 — 가짜 HOME에서)
+  FH="$TMP/home"; mkdir -p "$FH"; printf '{"numStartups": 3, "projects": {}}\n' > "$FH/.claude.json"
+  expect_rc 0 "trust" env HOME="$FH" CODEX_HOME= "$H" trust "$I"
+  ABS=$(cd "$I" && pwd -P)
+  python3 -c "import json,sys;d=json.load(open(sys.argv[1]));assert d['projects'][sys.argv[2]]['hasTrustDialogAccepted'] is True and d['numStartups']==3" "$FH/.claude.json" "$ABS" 2>/dev/null && ok || bad "trust: ~/.claude.json 에 신뢰 등록, 다른 값 유지"
+  env HOME="$FH" CODEX_HOME= "$H" trust "$I" >/dev/null
+  [ "$(grep -c "^\[projects.\"$ABS\"\]" "$FH/.codex/config.toml")" = 1 ] && grep -q '^trust_level = "trusted"' "$FH/.codex/config.toml" && ok || bad "trust: Codex config.toml 한 번만 등록"
+  [ -f "$FH/.claude.json.harness-bak" ] && ok || bad "trust: 바꾸기 전 ~/.claude.json 보관"
+fi
+
+# ---------- memory-check ----------
+mkdir -p src/mail src/auth
+echo 'interface Mailer' > src/mail/Mailer.kt; echo a > src/auth/A.kt
+expect_rc 0 "memory-check: 빈 codemap" sh .harness/memory-check
+expect_out "MEMORY: no warnings" "memory-check: 경고 없음"
+cat >> .harness/project/codemap.md <<'EOF'
+| 메일 | `src/mail/Mailer.kt` 의 `Mailer.send` | `src/mail/Mailer.kt:3` |
+| 인증 | `src/auth` | |
+EOF
+sh .harness/memory-check > "$TMP/out" 2>&1; expect_out "never been stamped" "memory-check: 도장 없음 경고"
+sh .harness/memory-check --stamp > "$TMP/out" 2>&1; expect_out "stamped 2 path" "memory-check: --stamp"
+grep -q "^Last verified: [0-9]" .harness/project/codemap.md && ok || bad "memory-check: Last verified 갱신"
+sh .harness/memory-check > "$TMP/out" 2>&1; expect_out "MEMORY: no warnings" "memory-check: 도장 직후 경고 없음"
+echo 'interface Mailer { fun x() }' > src/mail/Mailer.kt
+sh .harness/memory-check > "$TMP/out" 2>&1; expect_out "src/mail/Mailer.kt changed since" "memory-check: 내용 변경 감지"
+echo b > src/auth/B.kt
+sh .harness/memory-check > "$TMP/out" 2>&1; expect_out "src/auth changed since" "memory-check: 디렉터리에 파일 추가 감지"
+rm src/mail/Mailer.kt
+sh .harness/memory-check > "$TMP/out" 2>&1; expect_out "missing path: src/mail/Mailer.kt" "memory-check: 사라진 경로"
+printf '# Current Task\n## Changed so far\n- `src/gone/X.kt`\n' > .harness/state/current.md
+sh .harness/memory-check > "$TMP/out" 2>&1; expect_out "current.md references missing path: src/gone/X.kt" "memory-check: current.md의 사라진 경로"
+sh .harness/memory-check -q > "$TMP/out" 2>&1; expect_out "MEMORY WARN" "memory-check -q: 경고는 출력"
+
+# ---------- session-start hook ----------
+printf '# Current Task\n- Task: 시험 작업\n- Stage: 구현\n\n## Next\n3단계 진행\n' > .harness/state/current.md
+CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh </dev/null > "$TMP/out" 2>&1
+expect_out "진행 중인 작업이 있다" "session-start: 작업 알림"
+expect_out "Task: 시험 작업" "session-start: 작업명"
+expect_out "Next: 3단계 진행" "session-start: 다음 행동"
+expect_out "코드 구조 기억이 있다" "session-start: codemap 안내"
+refute_out "^3단계 진행$" "session-start: 평소에는 current.md 전체를 넣지 않음"
+printf '{"session_id":"x","source":"startup"}' | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh > "$TMP/out" 2>&1
+expect_out "진행 중인 작업이 있다" "session-start: startup은 요약만"
+refute_out "압축됐다" "session-start: startup에 압축 안내 없음"
+printf '{"session_id":"x","source":"compact"}' | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh > "$TMP/out" 2>&1
+expect_out "context가 압축됐다" "session-start: compact 안내"
+expect_out "^## Next" "session-start: compact는 current.md 전체를 넣음"
+expect_out "EVIDENCE:" "session-start: compact는 검증 증거 상태를 넣음"
+printf '# Current Task\n- Task: t\n## Next\n- 다음\n' > .harness/state/current.md
+CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh </dev/null > "$TMP/out" 2>&1
+expect_out "^- Next: 다음$" "session-start: Next 줄의 목록 기호를 중복하지 않음"
+printf '# Current Task\n- Task: 시험 작업\n- Stage: 구현\n\n## Next\n3단계 진행\n' > .harness/state/current.md
+rm .harness/state/current.md
+printf '{"source":"compact"}' | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh > "$TMP/out" 2>&1
+refute_out "진행 중인 작업" "session-start: 작업 없으면 compact도 조용함"
+CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh </dev/null > "$TMP/out" 2>&1
+refute_out "진행 중인 작업" "session-start: 작업 없으면 조용함"
+
+# ---------- manifest (하네스 파일 변경 감지) ----------
+rm -f .harness/manifest.lock
+sh .harness/manifest -q > "$TMP/out" 2>&1; refute_out "WARN" "manifest: lock 없으면 -q는 조용함"
+sh .harness/manifest --update > "$TMP/out" 2>&1; expect_out "manifest updated" "manifest: --update"
+grep -q '	AGENTS.md$' .harness/manifest.lock && grep -q '	.harness/verify$' .harness/manifest.lock && ok || bad "manifest: 진입 문서·스크립트 포함"
+grep -Eq '	(\.harness/(project|state)/|\.claude/skills/)' .harness/manifest.lock && bad "manifest: 프로젝트 소유·skill 복사본은 제외" || ok
+sh .harness/manifest > "$TMP/out" 2>&1; expect_out "HARNESS: manifest ok" "manifest: 직후 경고 없음"
+echo "# x" >> .harness/project/project.md; echo s > .harness/state/s.txt
+sh .harness/manifest > "$TMP/out" 2>&1; expect_out "HARNESS: manifest ok" "manifest: 프로젝트 소유·state 변경은 무시"
+cp AGENTS.md "$TMP/agents.bak"; echo "- 몰래 추가한 규칙" >> AGENTS.md
+echo x > .harness/workflows/new.md
+mv .harness/roles.md "$TMP/roles.bak"
+sh .harness/manifest -q > "$TMP/out" 2>&1
+expect_out "harness file changed since manifest: AGENTS.md" "manifest: Bash 등으로 바뀐 하네스 파일 감지"
+expect_out "not in manifest: .harness/workflows/new.md" "manifest: 새 하네스 파일 감지"
+expect_out "missing harness file: .harness/roles.md" "manifest: 사라진 하네스 파일 감지"
+refute_out "manifest: .harness/workflows/bugfix.md" "manifest: 경로 앞부분이 같은 파일과 혼동하지 않음"
+sh .harness/integrity-check > "$TMP/out" 2>&1; expect_out "HARNESS WARN" "integrity-check: manifest 경고 포함"
+cp "$TMP/agents.bak" AGENTS.md; rm .harness/workflows/new.md; mv "$TMP/roles.bak" .harness/roles.md
+sh .harness/manifest > "$TMP/out" 2>&1; expect_out "HARNESS: manifest ok" "manifest: 되돌리면 경고 사라짐"
+
+# ---------- git 없는 폴더 ----------
+sh .harness/integrity-check > "$TMP/out" 2>&1; expect_out "skipped (not a git repo)" "integrity-check: git 없으면 건너뜀"
+
+# ---------- integrity-check / memory-check (git) ----------
+if command -v git >/dev/null 2>&1; then
+  g() { git -c user.email=t@t -c user.name=t "$@"; }
+  mkdir -p src/test tests web
+  printf 'assertEquals(1, f())\nassertTrue(ok)\n@Test fun a() {}\n' > src/test/FooTest.kt
+  printf 'def test_a():\n    assert f() == 1\n    assert g() == 2\n' > tests/test_foo.py
+  printf "it('a', () => { expect(f()).toBe(1); expect(g()).toBe(2) })\n" > web/foo.spec.ts
+  printf 'x\n' > src/test/BarTest.kt
+  git init -q . && g add -A >/dev/null 2>&1 && g commit -qm init
+  sh .harness/integrity-check > "$TMP/out" 2>&1; expect_out "INTEGRITY: no warnings" "integrity: 변경 없음"
+  printf 'assertNotNull(f())\n@Test fun a() {}\n@Test fun b() { assertEquals(2, g()) }\n' > src/test/FooTest.kt
+  sh .harness/integrity-check > "$TMP/out" 2>&1; refute_out "FooTest.kt" "integrity: assertion이 줄지 않은 테스트 수정은 경고 없음"
+  printf '@Disabled\n@Test fun a() {}\n' > src/test/FooTest.kt
+  sh .harness/integrity-check > "$TMP/out" 2>&1
+  expect_out "assertion-like lines decreased in src/test/FooTest.kt" "integrity: assertion 감소 (Kotlin)"
+  expect_out "skip/disable/only added in src/test/FooTest.kt" "integrity: @Disabled 추가"
+  printf 'import pytest\n@pytest.mark.skip\ndef test_a():\n    pass\n' > tests/test_foo.py
+  sh .harness/integrity-check > "$TMP/out" 2>&1; expect_out "tests/test_foo.py" "integrity: pytest skip / assert 감소"
+  printf "it.skip('a', () => {})\n" > web/foo.spec.ts
+  sh .harness/integrity-check > "$TMP/out" 2>&1; expect_out "web/foo.spec.ts" "integrity: JS it.skip"
+  printf 'for (let attempt = 1; attempt <= 3; attempt++) { try { expect(f()).toBe(1); expect(g()).toBe(2); break } catch (e) {} }\n' > web/foo.spec.ts
+  sh .harness/integrity-check > "$TMP/out" 2>&1; expect_out "retry-like construct added in web/foo.spec.ts" "integrity: 재시도 추가"
+  rm src/test/BarTest.kt
+  sh .harness/integrity-check > "$TMP/out" 2>&1; expect_out "test file deleted: src/test/BarTest.kt" "integrity: 테스트 파일 삭제"
+  echo 'QUICK_CMD="true" # changed' >> .harness/project/verify.conf
+  sh .harness/integrity-check > "$TMP/out" 2>&1; expect_out "verification config changed: .harness/project/verify.conf" "integrity: 검증 설정 변경"
+  expect_rc 0 "verify full: 경고가 있어도 PASS (경고는 실패가 아님)" sh .harness/verify full
+  expect_out "INTEGRITY:.*warning" "verify full: INTEGRITY 요약 출력"
+  # 커밋 누적 경고
+  g add -A >/dev/null 2>&1; g commit -qm c1
+  sed 's/^Last verified:.*/Last verified: 2000-01-01/' .harness/project/codemap.md > "$TMP/cm" && cp "$TMP/cm" .harness/project/codemap.md
+  MEMORY_STALE_COMMITS=2 sh .harness/memory-check > "$TMP/out" 2>&1; expect_out "commits since" "memory-check: 커밋 누적 경고"
+  g add -A >/dev/null 2>&1; g commit -qm c2
+
+  # 검증 증거가 지금 코드 상태에 대한 것인가 (verify status)
+  printf 'QUICK_CMD="true"\nFULL_CMD="echo nope; exit 1"\nVERIFY_TIMEOUT=0\n' > .harness/project/verify.conf
+  g add -A >/dev/null 2>&1; g commit -qm c3
+  sh .harness/verify quick >/dev/null 2>&1
+  expect_rc 0 "verify status: 검증 직후 FRESH" sh .harness/verify status
+  expect_out "EVIDENCE: FRESH mode=quick result=PASS" "verify status: FRESH 표기"
+  echo "// edit" >> src/test/FooTest.kt
+  expect_rc 1 "verify status: 추적 파일 수정 후 STALE" sh .harness/verify status
+  expect_out "EVIDENCE: STALE" "verify status: STALE 표기"
+  sh .harness/verify quick >/dev/null 2>&1
+  expect_rc 0 "verify status: 다시 검증하면 FRESH" sh .harness/verify status
+  echo new > "src/New File.kt"
+  expect_rc 1 "verify status: 새 파일(공백 경로) 추가 후 STALE" sh .harness/verify status
+  rm "src/New File.kt"
+  expect_rc 0 "verify status: 되돌리면 다시 FRESH" sh .harness/verify status
+  echo scratch > .harness/state/scratch.txt
+  expect_rc 0 "verify status: .harness/state 변경은 무시" sh .harness/verify status
+  sh .harness/verify full >/dev/null 2>&1
+  expect_rc 1 "verify status: 최신이어도 FAIL 결과면 exit 1" sh .harness/verify status
+  expect_out "EVIDENCE: FRESH mode=full result=FAIL" "verify status: FAIL 결과 표기"
+  git checkout -q -- src/test/FooTest.kt
+  g add -A >/dev/null 2>&1; g commit -qm c4
+
+  # 범위 이탈 (current.md에 없는 변경 파일)
+  sh .harness/integrity-check > "$TMP/out" 2>&1; refute_out "scope:" "integrity scope: current.md 없으면 검사 안 함"
+  printf '# Current Task\n## Plan\n- [ ] 1. 수정 — `src/test/FooTest.kt:3`\n- [ ] 2. `web/`\n## Pre-existing changes\n없음\n## Changed so far\n- `*`\n' > .harness/state/current.md
+  echo "// a" >> src/test/FooTest.kt
+  echo "// b" >> web/foo.spec.ts
+  echo x > tests/extra_helper.py
+  sh .harness/integrity-check > "$TMP/out" 2>&1
+  refute_out "scope: src/test/FooTest.kt" "integrity scope: Plan의 파일(:줄 포함)은 경고 없음"
+  refute_out "scope: web/foo.spec.ts" "integrity scope: Plan의 디렉터리 아래는 경고 없음"
+  expect_out "scope: tests/extra_helper.py changed but is not in current.md" "integrity scope: 계획에 없는 새 파일 경고"
+  refute_out "scope: .harness/state" "integrity scope: .harness/state는 제외"
+  refute_out "scope: \*" "integrity scope: 기록 안의 * 를 glob으로 펼치지 않음"
+  printf -- '- `tests/extra_helper.py`\n' >> .harness/state/current.md
+  sh .harness/integrity-check > "$TMP/out" 2>&1; refute_out "scope:" "integrity scope: 기록하면 경고 사라짐"
+  rm .harness/state/current.md
+
+  # 비밀 정보 (토큰 모양은 실행 중에 조립한다 — 이 파일 자체가 검사에 걸리지 않게)
+  git checkout -q -- . 2>/dev/null; rm -f tests/extra_helper.py
+  sh .harness/integrity-check > "$TMP/out" 2>&1; refute_out "secret:" "integrity secret: 변경 없으면 경고 없음"
+  K="AKIA$(printf 'Q%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16)"
+  printf 'val awsKey = "%s"\n' "$K" >> src/test/FooTest.kt
+  printf 'db:\n  password: "%s"\n' "hunter2-very-long" > app.yml
+  printf 'k = "%s" # harness:allow-secret\n' "$K" > fake_fixture.py
+  sh .harness/integrity-check > "$TMP/out" 2>&1
+  expect_out "secret: AWS access key in added lines of src/test/FooTest.kt" "integrity secret: 추가된 줄의 AWS 키"
+  expect_out "secret: hard-coded credential assignment in new file app.yml" "integrity secret: 새 파일의 비밀번호 대입"
+  refute_out "fake_fixture.py" "integrity secret: harness:allow-secret 표시는 건너뜀"
+  refute_out "$K" "integrity secret: 값은 출력하지 않음"
+  refute_out "hunter2" "integrity secret: 값은 출력하지 않음 (대입)"
+  expect_out "INTEGRITY: [1-9][0-9]* warning" "integrity secret: 경고 개수에 포함"
+  git checkout -q -- src/test/FooTest.kt; rm -f app.yml fake_fixture.py
+
+  # 압축 직후: current.md에 없는 변경 파일을 hook이 직접 계산한다
+  printf '# Current Task\n## Changed so far\n- `src/test/FooTest.kt`\n- `web/`\n' > .harness/state/current.md
+  echo "// c" >> src/test/FooTest.kt; echo "// d" >> web/foo.spec.ts; echo x > "src/Un listed.kt"; git mv tests/test_foo.py tests/test_moved.py >/dev/null
+  printf '{"source":"compact"}' | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh > "$TMP/out" 2>&1
+  expect_out "current.md에 없는 파일" "session-start compact: 빠진 파일 목록 머리말"
+  expect_out "^- \`tests/test_moved.py\`" "session-start compact: 이름 바뀐 파일은 새 경로로"
+  expect_out "^- \`src/Un listed.kt\`$" "session-start compact: 공백이 든 경로를 한 줄로"
+  sed -n '/current.md에 없는 파일/,/^EVIDENCE/p' "$TMP/out" > "$TMP/miss"   # 빠진 목록 구간만 (current.md 본문도 출력되므로)
+  grep -q 'FooTest.kt' "$TMP/miss" && bad "session-start compact: 기록된 파일은 빠진 목록에 없음" || ok
+  grep -q 'web/foo.spec.ts' "$TMP/miss" && bad "session-start compact: 디렉터리 항목 아래는 빠진 목록에 없음" || ok
+  grep -q '\.harness/state' "$TMP/miss" && bad "session-start compact: .harness/state 제외" || ok
+  printf -- '- `tests/`\n- `src/`\n' >> .harness/state/current.md
+  printf '{"source":"compact"}' | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh > "$TMP/out" 2>&1
+  expect_out "모두 current.md에 기록돼 있다" "session-start compact: 다 기록되면 그렇다고 알림"
+  git mv tests/test_moved.py tests/test_foo.py >/dev/null; git checkout -q -- src/test/FooTest.kt web/foo.spec.ts; rm -f "src/Un listed.kt" .harness/state/current.md
+else
+  echo "SKIP: git 없음 — integrity/commit 시험 건너뜀"
+fi
+
+# ---------- 설정 파일 형식 ----------
+if command -v python3 >/dev/null 2>&1; then
+  python3 -c "import json;json.load(open('.claude/settings.json'));json.load(open('.codex/hooks.json'))" 2>"$TMP/out" && ok || bad "JSON 설정 파싱: $(cat "$TMP/out")"
+  if python3 -c "import tomllib" 2>/dev/null; then
+    for t in .codex/config.toml .codex/agents/*.toml; do
+      python3 -c "import sys,tomllib;tomllib.load(open(sys.argv[1],'rb'))" "$t" 2>"$TMP/out" && ok || bad "TOML 파싱: $t $(cat "$TMP/out")"
+    done
+  fi
+fi
+for a in .claude/agents/*.md; do
+  grep -q '^name: ' "$a" && grep -q '^tools: ' "$a" && ! grep '^tools:' "$a" | grep -Eq 'Edit|Write' && ok || bad "agent가 읽기 전용이 아님: $a"
+done
+
+# ---------- 바이너리가 없을 때 (0.3.0) ----------
+if [ -d .harness/bin ]; then
+  mv .harness/bin "$TMP/bin.bak"
+  OLDPATH=$PATH; PATH=/usr/bin:/bin   # PATH의 harness도 안 보이게
+  [ "$(gb "git status")" = 2 ] && ok || bad "바이너리 없음: guard-bash는 막는 쪽(exit 2)"
+  pe 2 "$(ed src/A.kt)"
+  expect_rc 2 "바이너리 없음: verify는 NOT_CONFIGURED와 같은 exit 2" sh .harness/verify quick
+  expect_out "harness 바이너리가 없습니다" "바이너리 없음: 설치 안내"
+  PATH=$OLDPATH; mv "$TMP/bin.bak" .harness/bin
+fi
+
+echo "SELFTEST: $PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+.impeccable/config.local.json
+# harness
+.harness/state/*
+!.harness/state/.gitkeep
+.harness/bin/
+.claude/settings.local.json
+CLAUDE.local.md
+AGENTS.override.md
+.env
+.env.*
+!.env.example

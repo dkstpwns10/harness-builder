@@ -216,6 +216,81 @@ impl CodexParser {
     }
 }
 
+/// Gemini 도구 이름 → 화면에 쓰는 이름(Claude 도구 이름과 같은 말). 모르는 도구는 그대로.
+fn gemini_tool_name(name: &str) -> String {
+    match name {
+        "write_file" => "Write",
+        "replace" => "Edit",
+        "run_shell_command" => "Bash",
+        "read_file" | "read_many_files" => "Read",
+        "glob" => "Glob",
+        "grep_search" | "search_file_content" => "Grep",
+        "google_web_search" => "WebSearch",
+        "web_fetch" => "WebFetch",
+        "write_todos" => "TodoWrite",
+        other => other,
+    }
+    .to_string()
+}
+
+/// Gemini CLI `-p --output-format stream-json` 한 줄 → 화면 이벤트.
+/// 종류: init{session_id,model} message{role,content,delta} tool_use{tool_name,tool_id,parameters}
+/// tool_result{tool_id,status,output,error{message}} error{severity,message} result{status,error{message},stats{duration_ms}}
+#[derive(Default)]
+pub struct GeminiParser {
+    session_id: String,
+    text: String,
+    segment: u32,
+    last_error: String,
+}
+
+impl GeminiParser {
+    pub fn line(&mut self, line: &str) -> Vec<UiEvent> {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { return vec![] };
+        match v.get("type").and_then(Value::as_str).unwrap_or("") {
+            "init" => {
+                self.session_id = s(&v, "session_id");
+                vec![UiEvent::Session { session_id: self.session_id.clone(), model: s(&v, "model") }]
+            }
+            // role "user"는 방금 보낸 프롬프트의 메아리라 화면에 내지 않는다
+            "message" if s(&v, "role") == "assistant" => {
+                let text = s(&v, "content");
+                if text.is_empty() {
+                    return vec![];
+                }
+                self.text.push_str(&text);
+                vec![UiEvent::TextDelta { message_id: format!("gemini-{}", self.segment), text }]
+            }
+            "tool_use" => {
+                self.segment += 1; // 도구 뒤에 이어지는 글은 새 블록
+                let raw = s(&v, "tool_name");
+                let name = gemini_tool_name(&raw);
+                let (summary, path) = tool_summary(&name, &v["parameters"]);
+                let summary = if summary.is_empty() { first_line(&s(&v["parameters"], "command"), 120) } else { summary };
+                vec![UiEvent::ToolUse { id: s(&v, "tool_id"), name, summary, path }]
+            }
+            "tool_result" => {
+                let failed = s(&v, "status") == "error";
+                let summary = if failed { first_line(&s(&v["error"], "message"), 160) } else { first_line(&s(&v, "output"), 160) };
+                vec![UiEvent::ToolResult { id: s(&v, "tool_id"), is_error: failed, summary }]
+            }
+            "error" => {
+                if s(&v, "severity") == "error" {
+                    self.last_error = s(&v, "message");
+                }
+                vec![]
+            }
+            "result" => {
+                let failed = s(&v, "status") == "error";
+                let msg = s(&v["error"], "message");
+                let result = if failed { if msg.is_empty() { self.last_error.clone() } else { msg } } else { self.text.clone() };
+                vec![UiEvent::Done { is_error: failed, result, duration_ms: v["stats"].get("duration_ms").and_then(Value::as_u64).unwrap_or(0), session_id: self.session_id.clone() }]
+            }
+            _ => vec![],
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,5 +364,43 @@ mod tests {
         let ev = p.line(r#"{"type":"turn.failed","error":{"message":"model not supported"}}"#);
         assert!(matches!(&ev[0], UiEvent::Done { is_error: true, result, .. } if result == "model not supported"));
         assert!(p.line("garbage").is_empty());
+    }
+
+    fn gemini_events() -> Vec<UiEvent> {
+        let mut p = GeminiParser::default();
+        include_str!("../tests/fixtures/gemini-stream.jsonl").lines().flat_map(|l| p.line(l)).collect()
+    }
+
+    #[test]
+    fn gemini_stream_maps_to_ui_events() {
+        let ev = gemini_events();
+        assert!(matches!(&ev[0], UiEvent::Session { session_id, model } if session_id == "6f2c1d0e-0000-4000-8000-000000000001" && model.starts_with("gemini")));
+        let text: String = ev.iter().filter_map(|e| if let UiEvent::TextDelta { text, .. } = e { Some(text.as_str()) } else { None }).collect();
+        assert_eq!(text, "파일을 만들게요.만들었어요: hello.txt");
+        assert!(!text.contains("hello.txt를 만들어 줘"), "사용자 메시지는 내지 않는다");
+        assert!(ev.iter().any(|e| matches!(e, UiEvent::ToolUse { id, name, path: Some(p), .. } if id == "write_file-1" && name == "Write" && p == "/work/hello.txt")));
+        assert!(ev.iter().any(|e| matches!(e, UiEvent::ToolUse { name, summary, .. } if name == "Bash" && summary == "List files")));
+        assert!(ev.iter().any(|e| matches!(e, UiEvent::ToolResult { id, is_error: true, summary } if id == "run_shell_command-2" && summary.contains("거부"))));
+        let uses = ev.iter().filter(|e| matches!(e, UiEvent::ToolUse { .. })).count();
+        let results = ev.iter().filter(|e| matches!(e, UiEvent::ToolResult { .. })).count();
+        assert_eq!(uses, results);
+        assert!(matches!(ev.last().unwrap(), UiEvent::Done { is_error: false, duration_ms: 4210, result, session_id } if result.ends_with("hello.txt") && session_id == "6f2c1d0e-0000-4000-8000-000000000001"));
+    }
+
+    #[test]
+    fn gemini_text_after_tool_is_a_new_block() {
+        let ev = gemini_events();
+        let ids: Vec<&str> = ev.iter().filter_map(|e| if let UiEvent::TextDelta { message_id, .. } = e { Some(message_id.as_str()) } else { None }).collect();
+        assert_eq!(ids.first(), Some(&"gemini-0"));
+        assert_ne!(ids.first(), ids.last());
+    }
+
+    #[test]
+    fn gemini_error_result_is_done_with_error() {
+        let mut p = GeminiParser::default();
+        let ev = p.line(r#"{"type":"result","status":"error","error":{"type":"Error","message":"quota exceeded"},"stats":{"duration_ms":10}}"#);
+        assert!(matches!(&ev[0], UiEvent::Done { is_error: true, result, .. } if result == "quota exceeded"));
+        assert!(p.line("garbage").is_empty());
+        assert!(p.line(r#"{"type":"error","severity":"warning","message":"x"}"#).is_empty());
     }
 }

@@ -42,7 +42,9 @@ pub fn find(name: &str) -> Option<PathBuf> {
 }
 
 async fn run(path: &Path, args: &[&str]) -> Option<(bool, String)> {
-    let fut = Command::new(path).args(args).stdin(std::process::Stdio::null()).output();
+    let mut cmd = Command::new(path);
+    crate::proc::quiet(&mut cmd);
+    let fut = cmd.args(args).stdin(std::process::Stdio::null()).output();
     let out = tokio::time::timeout(Duration::from_secs(10), fut).await.ok()?.ok()?;
     let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&out.stderr));

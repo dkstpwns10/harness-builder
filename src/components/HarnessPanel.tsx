@@ -181,8 +181,10 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
     );
   }
 
-  const { claude, codex } = status.trust;
-  const missing = [!claude && "Claude Code", !codex && "Codex"].filter(Boolean).join("·");
+  const { claude, codex, gemini } = status.trust;
+  const gi = status.geminiInstalled;
+  const missing = [!claude && "Claude Code", !codex && "Codex", gi && !gemini && "Gemini CLI"].filter(Boolean).join("·");
+  const trustedWho = gi ? "Claude Code, Codex, Gemini CLI" : "Claude Code와 Codex";
   const isMine = (r: { source: string }) => r.source.startsWith("project ·");
   const mine = rules?.items.filter((r) => isMine(r) && !r.off) ?? [];
   const offRules = rules?.items.filter((r) => isMine(r) && r.off) ?? [];
@@ -195,7 +197,7 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
         <section className="sheet sheet-consent" aria-labelledby="trust-h">
           <h3 id="trust-h">{h.trustTitle}</h3>
           <p className="sheet-body">{h.trustBody}</p>
-          <p className="sheet-files">{h.trustFiles}</p>
+          <p className="sheet-files">{gi ? h.trustFilesGemini : h.trustFiles}</p>
           {error && <p className="sheet-error">{error}</p>}
           <div className="sheet-actions">
             <button className="primary-btn" onClick={() => act("trust", onTrust)} disabled={busy !== null}>
@@ -208,7 +210,7 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
         </section>
       ) : (
         <p className="trust-line">
-          {missing ? h.trustPartial(missing) : h.trusted} {codex && h.codexHooks}
+          {missing ? h.trustPartial(missing) : h.trusted(trustedWho)} {codex && h.codexHooks}
         </p>
       )}
 

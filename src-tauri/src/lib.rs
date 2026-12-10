@@ -2,6 +2,7 @@
 
 pub mod cli;
 pub mod harness;
+pub mod proc;
 pub mod skills;
 pub mod stream;
 
@@ -10,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use stream::{Parser, UiEvent};
 use tauri::{Emitter, State};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::Notify;
 
@@ -67,9 +68,9 @@ pub async fn run_claude(
     if let Some(s) = session.filter(|s| !s.is_empty()) {
         cmd.args(["--resume", s]);
     }
-    cmd.arg("--").arg(prompt).current_dir(dir);
+    cmd.current_dir(dir);
     let mut parser = Parser::default();
-    run_engine(cmd, "Claude Code", move |l| parser.line(l), stop, sink).await;
+    run_engine(cmd, "Claude Code", prompt, |_| None, move |l| parser.line(l), stop, sink).await;
 }
 
 /// Codex를 한 번 실행한다 (비대화형, 쓰기는 작업 폴더 안만, 승인 묻기 없음). 이어 말하기는 세션 id로 resume.
@@ -97,23 +98,69 @@ pub async fn run_codex(
     if let Some(s) = session {
         cmd.arg(s);
     }
-    cmd.arg(prompt).current_dir(dir);
+    cmd.arg("-").current_dir(dir); // "-" = 프롬프트를 표준 입력에서 읽는다
     let mut parser = stream::CodexParser::default();
-    run_engine(cmd, "Codex", move |l| parser.line(l), stop, sink).await;
+    run_engine(cmd, "Codex", prompt, |_| None, move |l| parser.line(l), stop, sink).await;
 }
+
+/// Gemini CLI를 한 번 실행한다 (비대화형). 파일 고치기는 자동 승인(auto_edit), 셸 같은 그 밖의 도구는 Gemini 기본 정책에 맡긴다
+/// (비대화형에서는 승인을 물을 수 없어 거부된다). 신뢰 안 된 폴더에서 `--skip-trust`로 하네스 hook을 끈 채 돌리지 않는다.
+/// 프롬프트는 표준 입력으로 넘긴다 (`-p ""` + stdin = 입력 앞에 붙는다). 이어 말하기는 `--resume <세션 id>`.
+pub async fn run_gemini(
+    gemini: &Path,
+    dir: &Path,
+    prompt: &str,
+    session: Option<&str>,
+    stop: Arc<Notify>,
+    sink: impl FnMut(UiEvent),
+) {
+    let mut cmd = Command::new(gemini);
+    cmd.args(["-p", "", "--output-format", "stream-json", "--approval-mode", "auto_edit"]);
+    if let Some(s) = session.filter(|s| !s.is_empty()) {
+        cmd.args(["--resume", s]);
+    }
+    cmd.current_dir(dir);
+    let mut parser = stream::GeminiParser::default();
+    run_engine(cmd, "Gemini CLI", prompt, gemini_explain, move |l| parser.line(l), stop, sink).await;
+}
+
+/// Gemini가 남긴 오류 글을 쉬운 말로 바꾼다 (모르면 None → 원문 끝부분을 그대로 보인다).
+fn gemini_explain(err: &str) -> Option<String> {
+    let low = err.to_lowercase();
+    if low.contains("trusted directory") || low.contains("untrusted") {
+        return Some(GEMINI_TRUST_HELP.into());
+    }
+    if low.contains("auth method") || low.contains("gemini_api_key") || low.contains("login") {
+        return Some("Gemini CLI에 로그인되어 있지 않아요. 터미널에서 gemini를 한 번 실행해 로그인한 뒤 다시 해 주세요.".into());
+    }
+    None
+}
+
+const GEMINI_TRUST_HELP: &str = "이 폴더가 Gemini CLI에 믿을 수 있는 폴더로 등록되어 있지 않아요. 하네스 탭의 '등록하기'를 눌러 등록한 뒤 다시 보내 주세요.";
 
 async fn run_engine(
     mut cmd: Command,
     label: &str,
+    prompt: &str,
+    explain: fn(&str) -> Option<String>,
     mut parse: impl FnMut(&str) -> Vec<UiEvent>,
     stop: Arc<Notify>,
     mut sink: impl FnMut(UiEvent),
 ) {
-    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
+    proc::quiet(&mut cmd);
+    cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => return sink(UiEvent::Error { message: format!("{label}를 실행하지 못했습니다: {e}") }),
     };
+    // 프롬프트는 명령줄이 아니라 표준 입력으로: 줄바꿈·따옴표·% 같은 글자와 길이 제한(특히 Windows의 .cmd 실행)을 피한다
+    if let Some(mut si) = child.stdin.take() {
+        let data = prompt.as_bytes().to_vec();
+        tokio::spawn(async move {
+            let _ = si.write_all(&data).await;
+            // si가 여기서 닫혀 CLI가 입력 끝을 안다
+        });
+    }
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut stderr = child.stderr.take().unwrap();
     let mut finished = false;
@@ -141,6 +188,9 @@ async fn run_engine(
         let _ = stderr.read_to_string(&mut err).await;
         let code = status.ok().and_then(|s| s.code()).map(|c| c.to_string()).unwrap_or_else(|| "?".into());
         let tail: String = err.lines().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" / ");
+        if let Some(m) = explain(&err) {
+            return sink(UiEvent::Error { message: m });
+        }
         sink(UiEvent::Error { message: format!("{label}가 답을 끝내지 못하고 멈췄습니다 (종료 코드 {code}). {tail}").trim().to_string() });
     }
 }
@@ -156,13 +206,23 @@ async fn send_message(
     engine: Option<String>,
 ) -> Result<i64, String> {
     let codex_mode = engine.as_deref() == Some("codex");
+    let gemini_mode = engine.as_deref() == Some("gemini");
     let exe: PathBuf = if codex_mode {
         cli::find("codex").ok_or("Codex를 찾지 못했습니다. 설치한 뒤 다시 확인을 눌러 주세요.")?
+    } else if gemini_mode {
+        cli::find("gemini").ok_or("Gemini CLI를 찾지 못했습니다. 설치한 뒤 다시 확인을 눌러 주세요.")?
     } else {
         cli::find("claude").ok_or("Claude Code를 찾지 못했습니다. 설치한 뒤 다시 확인을 눌러 주세요.")?
     };
     if !Path::new(&dir).is_dir() {
         return Err("작업 폴더가 없습니다. 폴더를 다시 골라 주세요.".into());
+    }
+    // Gemini는 믿을 수 있다고 등록하지 않은 폴더에서는 하네스 hook·규칙을 읽지 않는다. 우회(--skip-trust)로 몰래 돌리지 않고 등록을 안내한다.
+    if gemini_mode && harness::installed(Path::new(&dir)) {
+        let abs = std::fs::canonicalize(&dir).map(|p| p.to_string_lossy().trim_start_matches(r"\\?\").to_string()).unwrap_or_default();
+        if !harness::gemini_trusted(&abs) {
+            return Err(GEMINI_TRUST_HELP.into());
+        }
     }
     // 하네스가 있으면 턴 직전 상태를 보관한다 — 어떤 방법으로 파일이 바뀌어도 이 시각 기준으로 되돌릴 수 있게
     let mut since = 0;
@@ -188,7 +248,9 @@ async fn send_message(
         if notice {
             emit(UiEvent::TextBlock { message_id: "hb-notice".into(), text: "하네스 파일이 바뀌어 있어 하네스 시작 안내를 끄고 실행했어요.".into() });
         }
-        if codex_mode {
+        if gemini_mode {
+            run_gemini(&exe, Path::new(&dir), &prompt, session_id.as_deref(), stop, emit).await;
+        } else if codex_mode {
             run_codex(&exe, Path::new(&dir), &prompt, session_id.as_deref(), bypass, stop, emit).await;
         } else {
             run_claude(&exe, Path::new(&dir), &prompt, session_id.as_deref(), stop, emit).await;
@@ -207,6 +269,7 @@ struct HarnessStatus {
     installed: bool,
     version: Option<String>,
     trust: harness::Trust,
+    gemini_installed: bool,
 }
 
 #[tauri::command]
@@ -216,21 +279,32 @@ fn harness_status(dir: String) -> HarnessStatus {
         installed: harness::installed(p),
         version: std::fs::read_to_string(p.join(".harness/VERSION")).ok().map(|v| v.trim().to_string()),
         trust: harness::trust_state(p),
+        gemini_installed: cli::find("gemini").is_some(),
     }
+}
+
+fn install_targets(gemini_installed: bool) -> &'static str {
+    if gemini_installed { "claude,codex,gemini" } else { "claude,codex" }
 }
 
 /// 하네스 설치: 기본(core)은 항상, 개발 팩은 선택.
 #[tauri::command]
 async fn harness_install(dir: String, dev: bool) -> Result<String, String> {
     let packs = if dev { "core,dev" } else { "core" };
-    let (ok, out) = harness::run(Path::new(&dir), &["install", ".", "--packs", packs, "--targets", "claude,codex"]).await?;
+    // 설치된 AI 도구에 맞춰 (claude·codex는 항상, gemini는 설치돼 있을 때만)
+    let targets = install_targets(cli::find("gemini").is_some());
+    let (ok, out) = harness::run(Path::new(&dir), &["install", ".", "--packs", packs, "--targets", targets]).await?;
     if ok { Ok(out) } else { Err(out) }
 }
 
-/// 사용자가 동의한 뒤에만 부른다: ~/.claude.json, ~/.codex/config.toml 에 이 폴더를 신뢰함으로 등록.
+/// 사용자가 동의한 뒤에만 부른다: ~/.claude.json, ~/.codex/config.toml (Gemini가 설치돼 있으면 ~/.gemini/trustedFolders.json 도)에 이 폴더를 신뢰함으로 등록.
 #[tauri::command]
 async fn harness_trust(dir: String) -> Result<String, String> {
-    let (ok, out) = harness::run(Path::new(&dir), &["trust", "."]).await?;
+    let mut args = vec!["trust", ".", "--claude", "--codex"];
+    if cli::find("gemini").is_some() {
+        args.push("--gemini");
+    }
+    let (ok, out) = harness::run(Path::new(&dir), &args).await?;
     if ok { Ok(out) } else { Err(out) }
 }
 
@@ -308,7 +382,7 @@ struct SmokeConfig {
 
 #[tauri::command]
 fn smoke_config() -> Option<SmokeConfig> {
-    Some(SmokeConfig { dir: std::env::var("HB_SMOKE_DIR").ok()?, prompt: std::env::var("HB_SMOKE_PROMPT").ok()?, install: std::env::var("HB_SMOKE_INSTALL").ok(), interview: std::env::var("HB_SMOKE_INTERVIEW").is_ok_and(|v| v == "1"), engine: if std::env::var("HB_SMOKE_ENGINE").is_ok_and(|v| v == "codex") { "codex".into() } else { "claude".into() } })
+    Some(SmokeConfig { dir: std::env::var("HB_SMOKE_DIR").ok()?, prompt: std::env::var("HB_SMOKE_PROMPT").ok()?, install: std::env::var("HB_SMOKE_INSTALL").ok(), interview: std::env::var("HB_SMOKE_INTERVIEW").is_ok_and(|v| v == "1"), engine: match std::env::var("HB_SMOKE_ENGINE").as_deref() { Ok("codex") => "codex".into(), Ok("gemini") => "gemini".into(), _ => "claude".into() } })
 }
 
 #[tauri::command]

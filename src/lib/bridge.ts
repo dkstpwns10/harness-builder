@@ -84,7 +84,7 @@ const mock = {
     return [
       { id: "claude", installed: !noClaude, path: noClaude ? null : "~/.local/bin/claude", version: noClaude ? null : "2.1.333 (Claude Code)", login: noClaude ? "no" : "yes" },
       { id: "codex", installed: true, path: "~/.local/bin/codex", version: "codex-cli 0.169.0", login: "yes" },
-      { id: "gemini", installed: false, path: null, version: null, login: "no" },
+      { id: "gemini", installed: true, path: "~/.local/bin/gemini", version: "0.73.0", login: "yes" },
     ];
   },
   installed: params.get("state") !== "noharness",
@@ -95,7 +95,7 @@ const mock = {
     return { exists: true, name: dir.split("/").pop() || dir, harness: this.installed, harnessVersion: this.installed ? "0.3.0" : null };
   },
   async harnessStatus(): Promise<HarnessStatus> {
-    return { installed: this.installed, version: this.installed ? "0.3.0" : null, trust: { claude: this.trusted, codex: this.trusted } };
+    return { installed: this.installed, version: this.installed ? "0.3.0" : null, trust: { claude: this.trusted, codex: this.trusted, gemini: this.trusted }, geminiInstalled: true };
   },
   async install(_dev: boolean) {
     await wait(900);
@@ -177,6 +177,7 @@ const mock = {
     const m1 = "msg_mock_1";
     const m2 = "msg_mock_2";
     if (engine === "codex") return this.sendCodex(turnId);
+    if (engine === "gemini") return this.sendGemini(turnId);
     this.emit(turnId, { kind: "session", sessionId: "mock-session", model: "mock" }, 300);
     const first = "1화 원고를 먼저 읽어 볼게요.";
     [...first].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: m1, text: ch }, 600 + i * 28));
@@ -200,6 +201,19 @@ const mock = {
     const text = "맞춤법 일곱 군데를 고쳤어요. 문장 순서나 표현은 건드리지 않았어요.";
     this.emit(turnId, { kind: "textBlock", messageId: "item_2", text }, 2300);
     this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: 0, sessionId: "mock-codex-thread" }, 2500);
+    return this.installed ? Math.floor(Date.now() / 1000) : 0;
+  },
+  /** Gemini는 글자가 조각으로 흘러 들어오고, 도구 뒤에 이어지는 글은 새 블록이다 (실제 stream-json 모양) */
+  async sendGemini(turnId: string): Promise<number> {
+    this.emit(turnId, { kind: "session", sessionId: "mock-gemini-session", model: "gemini-2.5-pro" }, 300);
+    const first = "1화 원고의 맞춤법을 고칠게요.";
+    [...first].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: "gemini-0", text: ch }, 600 + i * 28));
+    this.emit(turnId, { kind: "toolUse", id: "g1", name: "Edit", summary: "/Users/me/문서/웹소설-염동력/원고/1화.md", path: "/Users/me/문서/웹소설-염동력/원고/1화.md" }, 1500);
+    this.emit(turnId, { kind: "toolResult", id: "g1", isError: false, summary: "Successfully modified file" }, 2000);
+    const text = "맞춤법 일곱 군데를 고쳤어요. 문장 순서나 표현은 건드리지 않았어요.";
+    [...text].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: "gemini-1", text: ch }, 2300 + i * 18));
+    const end = 2300 + text.length * 18 + 300;
+    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: end, sessionId: "mock-gemini-session" }, end);
     return this.installed ? Math.floor(Date.now() / 1000) : 0;
   },
   async stop() {

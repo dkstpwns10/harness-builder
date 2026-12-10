@@ -172,7 +172,7 @@ export default function App() {
     : folderInfo && !folderInfo.exists
       ? ko.folder.missing
       : clis && (!claude?.installed || claude.login === "no")
-        ? engine === "codex" ? ko.composer.needCodex : ko.composer.needClaude
+        ? engine === "codex" ? ko.composer.needCodex : engine === "gemini" ? ko.composer.needGemini : ko.composer.needClaude
         : null;
 
   const send = async (prompt: string, useEngine: Engine = engine) => {

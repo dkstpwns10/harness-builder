@@ -37,7 +37,9 @@ export type Block =
 export interface HarnessStatus {
   installed: boolean;
   version: string | null;
-  trust: { claude: boolean; codex: boolean };
+  trust: { claude: boolean; codex: boolean; gemini: boolean };
+  /** Gemini CLI가 이 PC에 설치돼 있는가 (신뢰 등록 카드에 Gemini를 보일지 정한다) */
+  geminiInstalled: boolean;
 }
 
 export interface RuleItem {
@@ -68,7 +70,7 @@ export interface Change {
   change: "modified" | "created" | "deleted";
 }
 
-export type Engine = "claude" | "codex";
+export type Engine = "claude" | "codex" | "gemini";
 
 export interface Turn {
   id: string;

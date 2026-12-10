@@ -71,13 +71,13 @@ export function Sidebar({ engine, engineNote, onEngine, clis, onRecheck, folder,
         <legend>{ko.clis.engineHeading}</legend>
         {(["claude", "codex", "gemini"] as const).map((id) => {
           const c = clis?.find((x) => x.id === id);
-          const usable = id !== "gemini" && !!c?.installed && c.login !== "no";
+          const usable = !!c?.installed && c.login !== "no";
           return (
             <label key={id} className={`engine-opt ${engine === id ? "is-on" : ""} ${usable ? "" : "is-off"}`}>
               <input type="radio" name="engine" value={id} checked={engine === id} disabled={!usable} onChange={() => onEngine(id as Engine)} />
               <span className="engine-dot" aria-hidden />
               <span className="engine-name">{ko.clis.names[id]}</span>
-              {!usable && <span className="engine-sub">{id === "gemini" ? ko.clis.engineSoon : ko.clis.engineUnavailable}</span>}
+              {!usable && <span className="engine-sub">{ko.clis.engineUnavailable}</span>}
             </label>
           );
         })}

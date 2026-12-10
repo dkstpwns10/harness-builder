@@ -20,7 +20,9 @@ pub fn binary() -> Option<PathBuf> {
 /// 하네스 명령을 dir에서 실행한다. (성공 여부, 출력)
 pub async fn run(dir: &Path, args: &[&str]) -> Result<(bool, String), String> {
     let bin = binary().ok_or("앱에 들어 있는 하네스 도구를 찾지 못했습니다. 앱을 다시 설치해 주세요.")?;
-    let out = Command::new(bin).args(args).current_dir(dir).env_remove("HARNESS_ROOT").output().await.map_err(|e| e.to_string())?;
+    let mut cmd = Command::new(bin);
+    crate::proc::quiet(&mut cmd);
+    let out = cmd.args(args).current_dir(dir).env_remove("HARNESS_ROOT").output().await.map_err(|e| e.to_string())?;
     let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&out.stderr));
     Ok((out.status.success(), text.trim().to_string()))
@@ -54,6 +56,7 @@ fn home() -> Option<PathBuf> {
 pub struct Trust {
     pub claude: bool,
     pub codex: bool,
+    pub gemini: bool,
 }
 
 pub fn trust_state(dir: &Path) -> Trust {
@@ -77,7 +80,36 @@ pub fn trust_state(dir: &Path) -> Trust {
             })
         })
         .unwrap_or(false);
-    Trust { claude, codex }
+    Trust { claude, codex, gemini: gemini_trusted(&abs) }
+}
+
+/// Gemini 신뢰 목록(`$GEMINI_CLI_TRUSTED_FOLDERS_PATH` 또는 `~/.gemini/trustedFolders.json`, `{"경로": "TRUST_FOLDER"}`)에 이 폴더가 있는가.
+/// TRUST_PARENT는 그 경로의 윗 폴더 전체를 믿는다는 뜻이다.
+pub fn gemini_trusted(abs: &str) -> bool {
+    let path = std::env::var_os("GEMINI_CLI_TRUSTED_FOLDERS_PATH").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| home().map(|h| h.join(".gemini/trustedFolders.json")));
+    let Some(v) = path.and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) else { return false };
+    trusted_in(&v, abs)
+}
+
+fn trusted_in(v: &serde_json::Value, abs: &str) -> bool {
+    let norm = |s: &str| {
+        let t = s.replace('\\', "/").trim_end_matches('/').to_string();
+        if cfg!(windows) { t.to_lowercase() } else { t }
+    };
+    let me = norm(abs);
+    v.as_object().is_some_and(|m| {
+        m.iter().any(|(k, val)| {
+            let k = norm(k);
+            match val.as_str() {
+                Some("TRUST_FOLDER") => k == me,
+                Some("TRUST_PARENT") => {
+                    let parent = k.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
+                    !parent.is_empty() && (me == parent || me.starts_with(&format!("{parent}/")))
+                }
+                _ => false,
+            }
+        })
+    })
 }
 
 // ---------------------------------------------------------------- 규칙과 강제 수준
@@ -291,6 +323,16 @@ pub fn rule_toggle(dir: &Path, name: &str, on: bool) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gemini_trust_list() {
+        let v = serde_json::json!({"/w/a": "TRUST_FOLDER", "/w/b": "DO_NOT_TRUST", "/w/p/x": "TRUST_PARENT"});
+        assert!(trusted_in(&v, "/w/a"));
+        assert!(!trusted_in(&v, "/w/a/sub"), "TRUST_FOLDER는 그 폴더만");
+        assert!(!trusted_in(&v, "/w/b"));
+        assert!(trusted_in(&v, "/w/p/y"), "TRUST_PARENT는 윗 폴더 아래 전체");
+        assert!(!trusted_in(&v, "/w/q"));
+    }
+
     use super::*;
 
     fn tmp(tag: &str) -> PathBuf {

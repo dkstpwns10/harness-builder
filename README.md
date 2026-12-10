@@ -13,7 +13,7 @@
 - 한글 입력 조합 중 Enter는 보내지 않는다
 - **하네스 면**: 작업 폴더에 하네스 설치(기본 + 선택: 개발), 신뢰 등록(바뀌는 파일 두 곳을 보여 주고 동의를 받은 뒤 `harness trust`), 적용 중인 규칙을 강제 수준별로 — 도구가 막음(A) · 하네스가 막거나 보관(B) · AI에게 요청(C)
 - **이번 답 되돌리기**: 하네스가 있으면 보내기 직전에 `harness checkpoint`, 끝나면 `turn-diff`로 턴 전후를 비교해 결산에 바뀐 파일(고침·새로 만듦·지움)을 적고, 가장 최근 답은 `undo-turn`으로 통째로 되돌린다. Claude가 셸 명령으로 바꾼 파일도 잡힌다
-- **함께 일할 AI 고르기 (M2)**: 설치·로그인된 Claude Code 또는 Codex. Codex는 `codex exec --json`(쓰기는 작업 폴더 안만, 승인 묻기 없음, 이어 말하기는 `exec resume`)으로 돌리고 같은 장부·결산·되돌리기를 쓴다. hook 신뢰 우회(`--dangerously-bypass-hook-trust`)는 `harness manifest`가 경고 없이 끝날 때만 붙인다
+- **함께 일할 AI 고르기 (M2·M3)**: 설치·로그인된 Claude Code·Codex·Gemini CLI. Codex는 `codex exec --json`(쓰기는 작업 폴더 안만, 승인 묻기 없음, 이어 말하기는 `exec resume`)으로 돌리고 같은 장부·결산·되돌리기를 쓴다. hook 신뢰 우회(`--dangerously-bypass-hook-trust`)는 `harness manifest`가 경고 없이 끝날 때만 붙인다
 - **인터뷰로 내 규칙 만들기 (M2)**: 하네스 면의 "규칙 만들기" → AI가 `harness-start` skill로 일·결과물·지킬 것·완료 확인을 묻고 `.harness/project/` 에 규칙을 쓴다 → 턴이 끝나면 앱이 `harness generate`로 반영하고 "내가 정한 규칙" 묶음에 보인다
 - `harness` 바이너리는 sidecar(`src-tauri/binaries/harness-<target>`)로 함께 배포한다 — `scripts/sync-harness.sh`로 harnessTemplate에서 빌드해 넣는다
 
@@ -67,5 +67,8 @@ HB_SMOKE_ENGINE=codex HB_SMOKE_DIR=/tmp/hb-cx HB_SMOKE_INSTALL=core HB_SMOKE_PRO
 ## 알려진 한계
 
 - 되돌리기는 가장 최근 답만 (그 전 답을 되돌리면 이후 답의 변경까지 섞인다). 파일 3,000개·300MB를 넘는 폴더는 checkpoint를 건너뛰어 파일 도구로 고친 것만 되돌릴 수 있다
+- **Gemini CLI (0.73, M3-E)**: `gemini -p "" --output-format stream-json --approval-mode auto_edit [--resume <세션 id>]`, 프롬프트는 표준 입력(`-p`는 stdin 앞에 붙는다). 승인 모드는 확인한 `default | auto_edit | yolo | plan` 중 파일 고치기만 자동 승인하는 `auto_edit`이 가장 보수적으로 일할 수 있는 값이다 (비대화형에서 셸 등은 승인을 물을 수 없어 Gemini 기본 정책대로 거부된다). 신뢰 등록이 안 된 폴더에는 `--skip-trust`를 붙이지 않고 하네스 면의 '등록하기'(`harness trust --claude --codex --gemini`, `~/.gemini/trustedFolders.json`)를 안내한다. 이어 말하기 `--resume`은 init의 `session_id`(UUID)를 받는다. 이 PC에는 로그인된 Gemini가 없어 **실제 답은 확인하지 못했다** — 이벤트 모양은 설치본 번들 소스(`@google/gemini-cli` 0.73 `JsonStreamEventType`·`StreamJsonFormatter`)에서 읽은 것이다.
+  - `src-tauri/tests/fixtures/gemini-stream.jsonl`은 위 소스의 필드(`init{session_id,model}` `message{role,content,delta}` `tool_use{tool_name,tool_id,parameters}` `tool_result{tool_id,status,output,error}` `error{severity,message}` `result{status,error,stats{duration_ms}}`)대로 **손으로 쓴 것**이다 (실제 출력이 아님). 로그인된 PC에서 실제 출력으로 교체해야 한다.
+- 모든 엔진에서 프롬프트는 명령줄이 아니라 표준 입력으로 넘긴다 (Claude `-p`, Codex `exec -`, Gemini `-p ""`). Windows에서 자식 프로세스는 `CREATE_NO_WINDOW`로 띄운다 (`src-tauri/src/proc.rs`). Windows 실제 실행은 아직 미확인.
 - Codex 0.169: 답이 글자 단위로 흘러오지 않고 완성본으로 온다. Codex 쪽 hook은 `/hooks` 신뢰가 필요하고 code-mode `exec`에는 PreToolUse가 불리지 않는다 (harnessTemplate README 3-2) — 앱이 턴마다 checkpoint를 직접 하는 이유
 - 인터뷰 여러 턴은 Claude CLI로만 점검했다 (2026-12-10: 질문 3개+추천 → 초안, 저장 안 함 → "저장해 주세요" 뒤에 규칙 3개). 앱 버튼으로 여러 턴은 사람이 직접 확인 필요. Codex로 인터뷰는 미점검. 스킬(M3), 다크 모드, Windows·macOS 실제 실행은 아직

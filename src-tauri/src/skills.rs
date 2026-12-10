@@ -1064,31 +1064,63 @@ pub async fn skill_check_update(app: tauri::AppHandle, dir: String, name: String
 // ---------------------------------------------------------------- AI (읽기 전용·도구 없음)
 
 /// 선택된 엔진의 CLI를 도구 없이 한 번 실행해 답 글을 받는다. 빈 임시 폴더에서 실행해 프로젝트 파일에 닿지 않는다.
-/// Claude: `claude -p --output-format json --tools "" --no-session-persistence` (도구 전부 끔)
+/// Claude: `claude -p --output-format json --tools "" --no-session-persistence` (도구 전부 끔, 프롬프트는 stdin)
 /// Codex: `codex exec --json --sandbox read-only --skip-git-repo-check --ephemeral`
 async fn ask_engine(cache: &Path, engine: &str, prompt: &str) -> Result<String, String> {
+    use tokio::io::AsyncWriteExt;
     use tokio::process::Command;
     let scratch = cache.join("ai-scratch");
     std::fs::create_dir_all(&scratch).map_err(|e| e.to_string())?;
-    let (exe, label) = if engine == "codex" { (crate::cli::find("codex"), "Codex") } else { (crate::cli::find("claude"), "Claude Code") };
+    let (exe, label) = match engine {
+        "codex" => (crate::cli::find("codex"), "Codex"),
+        "gemini" => (crate::cli::find("gemini"), "Gemini CLI"),
+        _ => (crate::cli::find("claude"), "Claude Code"),
+    };
     let exe = exe.ok_or_else(|| format!("{label}를 찾지 못했어요. 설치한 뒤 다시 해 주세요."))?;
     let mut cmd = Command::new(exe);
-    if engine == "codex" {
-        cmd.args(["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--"]);
-    } else {
-        cmd.args(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--"]);
+    crate::proc::quiet(&mut cmd);
+    // 프롬프트는 명령줄이 아니라 표준 입력으로 넘긴다 (길이·특수문자 제한을 피한다)
+    match engine {
+        "codex" => cmd.args(["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "-"]),
+        // plan = 읽기 전용 승인 모드 (파일을 바꾸지 않는다)
+        "gemini" => cmd.args(["-p", "", "--output-format", "stream-json", "--approval-mode", "plan"]),
+        _ => cmd.args(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence"]),
+    };
+    cmd.current_dir(&scratch).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
+    let mut child = cmd.spawn().map_err(|e| format!("{label}를 실행하지 못했어요: {e}"))?;
+    if let Some(mut si) = child.stdin.take() {
+        let _ = si.write_all(prompt.as_bytes()).await;
+        drop(si);
     }
-    cmd.arg(prompt).current_dir(&scratch).stdin(std::process::Stdio::null()).kill_on_drop(true);
-    let out = tokio::time::timeout(Duration::from_secs(240), cmd.output())
+    let out = tokio::time::timeout(Duration::from_secs(240), child.wait_with_output())
         .await
         .map_err(|_| format!("{label}가 너무 오래 걸려 멈췄어요. 잠시 뒤 다시 해 주세요."))?
         .map_err(|e| format!("{label}를 실행하지 못했어요: {e}"))?;
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    let text = if engine == "codex" { codex_answer(&stdout) } else { claude_answer(&stdout) };
+    let text = match engine {
+        "codex" => codex_answer(&stdout),
+        "gemini" => gemini_answer(&stdout),
+        _ => claude_answer(&stdout),
+    };
     match text {
         Some(t) if !t.trim().is_empty() => Ok(t),
         _ => Err(format!("{label}가 답을 주지 못했어요. 로그인 상태를 확인하고 다시 해 주세요.")),
     }
+}
+
+/// Gemini stream-json 출력에서 답(assistant 메시지 조각을 이어 붙인 글)을 꺼낸다. 결과가 error면 None.
+pub fn gemini_answer(stdout: &str) -> Option<String> {
+    let mut text = String::new();
+    let mut ok = true;
+    for l in stdout.lines() {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(l) else { continue };
+        match v["type"].as_str() {
+            Some("message") if v["role"] == "assistant" => text.push_str(v["content"].as_str().unwrap_or("")),
+            Some("result") if v["status"] == "error" => ok = false,
+            _ => {}
+        }
+    }
+    ok.then_some(text)
 }
 
 pub fn claude_answer(stdout: &str) -> Option<String> {
@@ -1476,6 +1508,9 @@ mod tests {
         assert_eq!(claude_answer("{\"is_error\":true,\"result\":\"x\"}"), None);
         let codex = "{\"type\":\"thread.started\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"[]\"}}\n{\"type\":\"turn.completed\"}";
         assert_eq!(codex_answer(codex).as_deref(), Some("[]"));
+        let gem = "{\"type\":\"init\",\"session_id\":\"s\"}\n{\"type\":\"message\",\"role\":\"user\",\"content\":\"q\"}\n{\"type\":\"message\",\"role\":\"assistant\",\"content\":\"[1,\",\"delta\":true}\n{\"type\":\"message\",\"role\":\"assistant\",\"content\":\"2]\",\"delta\":true}\n{\"type\":\"result\",\"status\":\"success\"}";
+        assert_eq!(gemini_answer(gem).as_deref(), Some("[1,2]"));
+        assert_eq!(gemini_answer("{\"type\":\"result\",\"status\":\"error\"}"), None);
         let text = "추천입니다:\n```json\n[{\"name\":\"docx\",\"why\":\"문서를 다뤄요\",\"fit\":9},{\"name\":\"ghost\",\"why\":\"없음\",\"fit\":3},{\"name\":\"docx\",\"why\":\"중복\",\"fit\":1},{\"name\":\"pdf\",\"why\":\"\",\"fit\":2},{\"name\":\"xlsx\",\"why\":\"표\",\"fit\":2}]\n```";
         let v = extract_json(text, '[', ']').unwrap();
         let known = vec![("docx".to_string(), "a/b".to_string()), ("pdf".to_string(), "a/b".to_string()), ("xlsx".to_string(), "a/b".to_string())];

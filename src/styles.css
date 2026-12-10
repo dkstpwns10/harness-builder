@@ -334,3 +334,33 @@ h1, h2, h3, p { margin: 0; }
 .undo-btn:hover { background: var(--pen-wash); }
 .undone { display: block; margin-top: 8px; font-size: 13px; color: var(--ink-soft); font-weight: 600; }
 .closing-files { display: flex; flex-direction: column; align-items: flex-start; }
+
+/* ---------------------------------------------------------------- 내 규칙 카드: 펼치기·고치기·끄기 */
+.rule-test { grid-column: 2; display: flex; align-items: center; gap: 12px; padding: 0 0 10px; font-size: 13px; color: var(--ink-soft); }
+.rule-card { display: block; padding: 0; }
+.rule-toggle {
+  all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 180px; column-gap: 16px;
+  padding: 9px 0; cursor: pointer;
+}
+.rule-toggle:focus-visible { outline: 2px solid var(--pen); outline-offset: 2px; }
+.rule-toggle .rule-source { color: var(--pen); font-weight: 600; }
+.rule-toggle:hover .rule-title { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.rule-body { padding: 4px 0 14px; display: flex; flex-direction: column; gap: 10px; max-width: 62ch; }
+.rule-when { font-size: 13.5px; color: var(--ink-soft); }
+.rule-when span { font-weight: 700; color: var(--ink); margin-right: 6px; }
+.md h5 { font-size: 15px; font-weight: 700; margin: 0 0 4px; }
+.md p { margin: 0 0 6px; }
+.md ul { margin: 0 0 6px; padding-left: 20px; }
+.rule-edit {
+  width: 100%; box-sizing: border-box; font: inherit; line-height: 1.6; color: var(--ink); background: var(--paper);
+  border: 1px solid var(--rule-strong); border-radius: 8px; padding: 10px 12px; resize: vertical;
+}
+.rule-edit:focus-visible { outline: 2px solid var(--pen); outline-offset: 1px; }
+.rule-ok { font-size: 14px; font-weight: 600; color: oklch(40% 0.09 152); }
+.rule-confirm { border-top: 1px solid var(--rule); padding-top: 10px; }
+.rule-confirm p { margin: 0 0 8px; font-size: 14px; }
+.rule-off { grid-column: 2; margin-bottom: 10px; }
+.rule-off summary { cursor: pointer; font-size: 13.5px; color: var(--ink-soft); padding: 4px 0; }
+.rule-row-off { align-items: center; color: var(--ink-soft); }
+.rule-row-off .rule-title { font-weight: 500; }
+.rule-on { grid-column: 2; grid-row: 1; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }

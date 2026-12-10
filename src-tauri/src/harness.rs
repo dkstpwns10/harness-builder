@@ -90,6 +90,12 @@ pub struct RuleItem {
     pub title: String,
     pub detail: String,
     pub source: String,
+    /// 내 규칙 파일 이름 (예: names.md). 내 규칙이 아니면 빈 문자열
+    pub file: String,
+    /// 꺼 둔 규칙인가 (`.harness/project/rules-off/`)
+    pub off: bool,
+    /// 언제 읽히는지 쉬운 말 (규칙 파일만)
+    pub when: String,
 }
 
 #[derive(Serialize)]
@@ -100,10 +106,12 @@ pub struct RulesView {
 }
 
 fn frontmatter(text: &str) -> (Vec<(String, String)>, String) {
-    let Some(rest) = text.strip_prefix("---\n") else { return (vec![], text.into()) };
-    let Some(end) = rest.find("\n---\n") else { return (vec![], text.into()) };
+    // 줄 끝이 CRLF인 파일(Windows에서 만든 규칙)도 같은 규칙으로 읽는다 — 본문은 항상 원문의 끝부분(쓰기가 앞부분을 보존한다)
+    let Some(rest) = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n")) else { return (vec![], text.into()) };
+    let close = ["\n---\n", "\n---\r\n", "\r\n---\r\n"].iter().filter_map(|m| rest.find(m).map(|i| (i, m.len()))).min();
+    let Some((end, len)) = close else { return (vec![], text.into()) };
     let fm = rest[..end].lines().filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))).collect();
-    (fm, rest[end + 5..].to_string())
+    (fm, rest[end + len..].to_string())
 }
 
 /// 규칙 본문의 첫 굵은 글씨(제목)와 나머지 첫 문장.
@@ -126,6 +134,26 @@ fn title_of(body: &str) -> (String, String) {
     (b.lines().next().unwrap_or("").chars().take(60).collect(), String::new())
 }
 
+/// 경로 패턴을 쉬운 말로: `원고/**` → "원고 폴더 안 파일", `**/*.kt` → ".kt 파일", 그 밖은 그대로.
+fn paths_text(raw: &str) -> String {
+    let parts: Vec<String> = raw
+        .trim_matches(['[', ']'])
+        .split(',')
+        .map(|p| p.trim().trim_matches(['"', '\'']).to_string())
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            if let Some(ext) = p.strip_prefix("**/*.").filter(|e| !e.contains(['/', '*'])) {
+                format!(".{ext} 파일")
+            } else if let Some(d) = p.strip_suffix("/**").or_else(|| p.strip_suffix("/**/*")).filter(|d| !d.contains('*')) {
+                format!("{d} 폴더 안 파일")
+            } else {
+                p
+            }
+        })
+        .collect();
+    if parts.is_empty() { "특정 파일".into() } else { parts.join(", ") }
+}
+
 fn clip(s: &str, n: usize) -> String {
     if s.chars().count() > n { format!("{}…", s.chars().take(n).collect::<String>()) } else { s.to_string() }
 }
@@ -142,28 +170,29 @@ pub fn rules(dir: &Path) -> RulesView {
         if p.get("decision").and_then(|v| v.as_str()) == Some("deny") && on(pack) {
             let cmd = p.get("command").and_then(|v| v.as_str()).unwrap_or("").replace(['{', '}'], "").replace('|', " / ");
             let why = p.get("reason").and_then(|v| v.as_str()).unwrap_or("");
-            items.push(RuleItem { level: "A".into(), title: format!("명령 금지: {cmd}"), detail: why.into(), source: format!("harness.toml · {pack}") });
+            items.push(RuleItem { level: "A".into(), title: format!("명령 금지: {cmd}"), detail: why.into(), source: format!("harness.toml · {pack}"), file: String::new(), off: false, when: String::new() });
         }
     }
     if def.get("files").and_then(|v| v.as_array()).map(|a| !a.is_empty()).unwrap_or(false) {
-        items.push(RuleItem { level: "A".into(), title: "비밀 파일 읽기·수정 금지".into(), detail: ".env, 키 파일 (Claude Code)".into(), source: "harness.toml · core".into() });
+        items.push(RuleItem { level: "A".into(), title: "비밀 파일 읽기·수정 금지".into(), detail: ".env, 키 파일 (Claude Code)".into(), source: "harness.toml · core".into(), file: String::new(), off: false, when: String::new() });
     }
 
     // B: 하네스 hook·도구가 막거나 보관하는 것
     let safety = |k: &str| def.get("safety").and_then(|s| s.get(k)).and_then(|v| v.as_bool()).unwrap_or(true);
     if safety("backup") {
-        items.push(RuleItem { level: "B".into(), title: "고치기 전 원본 보관".into(), detail: "AI가 파일을 고치거나 지우기 전 내용을 보관해, 답마다 되돌릴 수 있어요".into(), source: "하네스 안전망".into() });
+        items.push(RuleItem { level: "B".into(), title: "고치기 전 원본 보관".into(), detail: "AI가 파일을 고치거나 지우기 전 내용을 보관해, 답마다 되돌릴 수 있어요".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new() });
     }
     if safety("workspace_only") {
-        items.push(RuleItem { level: "B".into(), title: "작업 폴더 밖 수정 막기".into(), detail: "이 폴더 밖의 파일은 고치지 못하게 해요".into(), source: "하네스 안전망".into() });
+        items.push(RuleItem { level: "B".into(), title: "작업 폴더 밖 수정 막기".into(), detail: "이 폴더 밖의 파일은 고치지 못하게 해요".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new() });
     }
-    items.push(RuleItem { level: "B".into(), title: "되돌릴 수 없는 명령 막기".into(), detail: "통째 삭제, 이력 지우기, 비밀 정보 출력 같은 명령".into(), source: "하네스 안전망".into() });
-    items.push(RuleItem { level: "B".into(), title: "하네스 규칙 파일 보호".into(), detail: "AI가 스스로 규칙을 고치지 못하게 해요".into(), source: "하네스 안전망".into() });
+    items.push(RuleItem { level: "B".into(), title: "되돌릴 수 없는 명령 막기".into(), detail: "통째 삭제, 이력 지우기, 비밀 정보 출력 같은 명령".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new() });
+    items.push(RuleItem { level: "B".into(), title: "하네스 규칙 파일 보호".into(), detail: "AI가 스스로 규칙을 고치지 못하게 해요".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new() });
 
     // 규칙 파일: always/paths/on-demand = C(지침), when = B(조건일 때 하네스가 넣음)
-    let mut dirs: Vec<(String, PathBuf)> = packs.iter().map(|p| (p.clone(), dir.join(".harness/rules").join(p))).collect();
-    dirs.push(("project".into(), dir.join(".harness/project/rules")));
-    for (pack, d) in dirs {
+    let mut dirs: Vec<(String, PathBuf, bool)> = packs.iter().map(|p| (p.clone(), dir.join(".harness/rules").join(p), false)).collect();
+    dirs.push(("project".into(), dir.join(".harness/project/rules"), false));
+    dirs.push(("project".into(), dir.join(".harness/project").join(RULES_OFF), true));
+    for (pack, d, off) in dirs {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().and_then(|x| x.to_str()) == Some("md")).collect();
         files.sort();
@@ -183,20 +212,149 @@ pub fn rules(dir: &Path) -> RulesView {
                     "context=full" => "대화가 거의 차면 하네스가 알려 줘요 (기본 75% 이상)".to_string(),
                     w => format!("조건이 되면 하네스가 넣어요 ({w})"),
                 }),
-                "paths" => ("C", format!("이 파일들을 다룰 때: {}", get("paths").trim_matches(['[', ']']))),
+                "paths" => ("C", format!("{}을 다룰 때", paths_text(&get("paths")))),
                 "on-demand" => ("C", "필요할 때 AI가 찾아 읽어요".into()),
                 _ => ("C", String::new()),
             };
+            let when_text = if load == "paths" || load == "on-demand" || load == "when" { when.clone() } else { "항상 읽혀요".to_string() };
             let detail = if when.is_empty() { clip(&rest, 90) } else { when };
-            items.push(RuleItem { level: level.into(), title, detail, source: format!("{pack} · {}", f.file_stem().unwrap_or_default().to_string_lossy()) });
+            let file = if pack == "project" { f.file_name().unwrap_or_default().to_string_lossy().into_owned() } else { String::new() };
+            items.push(RuleItem { level: level.into(), title, detail, source: format!("{pack} · {}", f.file_stem().unwrap_or_default().to_string_lossy()), file, off, when: when_text });
         }
     }
     RulesView { packs, items }
 }
 
+// ---------------------------------------------------------------- 내 규칙 읽기·고치기·끄기
+
+pub const RULES_OFF: &str = "rules-off";
+
+/// 파일 이름만 허용한다 (경로 구분자·`..`·숨김 파일 거부, `.md`만).
+pub fn valid_name(name: &str) -> Result<(), String> {
+    let bad = name.is_empty() || name.contains(['/', '\\', '\0']) || name.contains("..") || name.starts_with('.') || !name.ends_with(".md") || name == ".md";
+    if bad { Err("규칙 파일 이름이 올바르지 않아요.".into()) } else { Ok(()) }
+}
+
+/// 규칙 파일 위치: 켜진 쪽 → 꺼진 쪽. (경로, 꺼짐 여부)
+fn rule_file(dir: &Path, name: &str) -> Result<(PathBuf, bool), String> {
+    valid_name(name)?;
+    let base = dir.join(".harness/project");
+    let on = base.join("rules").join(name);
+    if on.is_file() {
+        return Ok((on, false));
+    }
+    let off = base.join(RULES_OFF).join(name);
+    if off.is_file() {
+        return Ok((off, true));
+    }
+    Err("그 규칙 파일을 찾지 못했어요.".into())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleDetail {
+    pub body: String,
+    pub off: bool,
+}
+
+pub fn rule_read(dir: &Path, name: &str) -> Result<RuleDetail, String> {
+    let (p, off) = rule_file(dir, name)?;
+    let text = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
+    Ok(RuleDetail { body: frontmatter(&text).1.trim_start_matches('\n').trim_end().to_string(), off })
+}
+
+/// 본문만 바꿔 쓴다. 맨 위의 설정 부분(`---`로 둘러싼 곳)은 그대로 둔다.
+pub fn rule_write(dir: &Path, name: &str, body: &str) -> Result<(), String> {
+    let (p, _) = rule_file(dir, name)?;
+    let text = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
+    let (_, old_body) = frontmatter(&text);
+    let head = &text[..text.len() - old_body.len()];
+    let new = format!("{head}{}\n", body.trim_end());
+    std::fs::write(&p, new).map_err(|e| e.to_string())
+}
+
+/// on=true 다시 켜기, false 끄기 (지우지 않고 rules-off로 옮긴다).
+pub fn rule_toggle(dir: &Path, name: &str, on: bool) -> Result<(), String> {
+    let (p, is_off) = rule_file(dir, name)?;
+    if on != is_off {
+        return Ok(()); // 이미 원하는 상태
+    }
+    let base = dir.join(".harness/project");
+    let to_dir = base.join(if on { "rules" } else { RULES_OFF });
+    std::fs::create_dir_all(&to_dir).map_err(|e| e.to_string())?;
+    let to = to_dir.join(name);
+    if to.exists() {
+        return Err("같은 이름의 규칙이 이미 있어요.".into());
+    }
+    std::fs::rename(&p, &to).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::title_of;
+    use super::*;
+
+    fn tmp(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("hb-rules-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join(".harness/project/rules")).unwrap();
+        d
+    }
+
+    #[test]
+    fn name_rejects_escapes() {
+        for bad in ["", "../x.md", "a/b.md", "a\\b.md", "..md", ".hidden.md", "x.txt", ".md", "x.md/.."] {
+            assert!(valid_name(bad).is_err(), "{bad}");
+        }
+        assert!(valid_name("names.md").is_ok());
+        assert!(valid_name("등장인물.md").is_ok());
+        let d = tmp("esc");
+        assert!(rule_read(&d, "../harness.toml").is_err());
+        assert!(rule_write(&d, "../../x.md", "a").is_err());
+        assert!(rule_toggle(&d, "a/b.md", false).is_err());
+    }
+
+    #[test]
+    fn write_keeps_frontmatter() {
+        let d = tmp("fm");
+        let f = d.join(".harness/project/rules/names.md");
+        std::fs::write(&f, "---\nkind: rule\nload: paths\npaths: [\"원고/**\"]\n---\n# 이름\n\n- 옛 내용\n").unwrap();
+        assert_eq!(rule_read(&d, "names.md").unwrap().body, "# 이름\n\n- 옛 내용");
+        rule_write(&d, "names.md", "# 이름\n\n- 새 내용").unwrap();
+        let t = std::fs::read_to_string(&f).unwrap();
+        assert_eq!(t, "---\nkind: rule\nload: paths\npaths: [\"원고/**\"]\n---\n# 이름\n\n- 새 내용\n");
+        // 설정 부분이 없는 파일은 본문만
+        std::fs::write(d.join(".harness/project/rules/plain.md"), "옛\n").unwrap();
+        rule_write(&d, "plain.md", "새").unwrap();
+        assert_eq!(std::fs::read_to_string(d.join(".harness/project/rules/plain.md")).unwrap(), "새\n");
+        // Windows 줄 끝(CRLF)으로 만든 규칙도 설정 부분을 지키고 경로 규칙으로 읽힌다
+        let w = d.join(".harness/project/rules/win.md");
+        std::fs::write(&w, "---\r\nkind: rule\r\nload: paths\r\npaths: [\"원고/**\"]\r\n---\r\n# 윈도\r\n- 옛\r\n").unwrap();
+        rule_write(&d, "win.md", "# 윈도\n- 새").unwrap();
+        let t = std::fs::read_to_string(&w).unwrap();
+        assert!(t.starts_with("---\r\nkind: rule\r\nload: paths\r\npaths: [\"원고/**\"]\r\n---\r\n"), "{t:?}");
+        assert!(t.contains("- 새"));
+        assert!(rules(&d).items.iter().any(|r| r.title == "윈도" && r.detail.contains("원고 폴더")), "CRLF 규칙이 경로 규칙으로 읽힘");
+    }
+
+    #[test]
+    fn toggle_roundtrip() {
+        let d = tmp("tg");
+        let on = d.join(".harness/project/rules/a.md");
+        std::fs::write(&on, "# 규칙\n").unwrap();
+        rule_toggle(&d, "a.md", false).unwrap();
+        assert!(!on.exists() && d.join(".harness/project/rules-off/a.md").is_file());
+        assert!(rules(&d).items.iter().any(|r| r.file == "a.md" && r.off));
+        assert!(rule_read(&d, "a.md").unwrap().off);
+        rule_toggle(&d, "a.md", true).unwrap();
+        assert!(on.is_file() && !d.join(".harness/project/rules-off/a.md").exists());
+        assert!(rules(&d).items.iter().any(|r| r.file == "a.md" && !r.off));
+    }
+
+    #[test]
+    fn paths_in_plain_words() {
+        assert_eq!(super::paths_text("[\"원고/**\"]"), "원고 폴더 안 파일");
+        assert_eq!(super::paths_text("[\"**/*.kt\", \"build.gradle.kts\"]"), ".kt 파일, build.gradle.kts");
+    }
 
     #[test]
     fn title_from_bold_or_heading() {

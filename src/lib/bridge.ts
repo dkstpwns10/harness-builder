@@ -1,6 +1,6 @@
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
 import { ko } from "../i18n/ko";
-import type { Change, Engine, CliStatus, FolderInfo, HarnessStatus, RulesView, TurnEvent, UiEvent } from "./types";
+import type { Change, Engine, CliStatus, FolderInfo, HarnessStatus, RuleDetail, RuleItem, RulesView, TurnEvent, UiEvent } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -35,6 +35,9 @@ export const harnessInstall = (dir: string, dev: boolean) => call<string>("harne
 export const harnessTrust = (dir: string) => call<string>("harness_trust", { dir }, () => mock.trust());
 export const harnessRules = (dir: string) => call<RulesView>("harness_rules", { dir }, () => mock.rules());
 export const harnessGenerate = (dir: string) => call<string>("harness_generate", { dir }, () => mock.generate());
+export const ruleRead = (dir: string, name: string) => call<RuleDetail>("project_rule_read", { dir, name }, () => mock.ruleRead(name));
+export const ruleWrite = (dir: string, name: string, body: string) => call<string>("project_rule_write", { dir, name, body }, () => mock.ruleWrite(name, body));
+export const ruleToggle = (dir: string, name: string, on: boolean) => call<string>("project_rule_toggle", { dir, name, on }, () => mock.ruleToggle(name, on));
 export const turnChanges = (dir: string, since: number) => call<Change[]>("turn_changes", { dir, since }, () => mock.changes());
 export const undoTurn = (dir: string, since: number) => call<string>("undo_turn", { dir, since }, () => mock.undo());
 
@@ -92,7 +95,39 @@ const mock = {
     this.trusted = true;
     return "HARNESS TRUST: 등록했습니다.";
   },
+  ruleFiles: {
+    "names.md": { body: "# 등장인물 이름은 설정집을 따른다\n\n- **강민준**, **서하린**처럼 설정집에 적힌 이름만 쓴다.\n- 새 인물이 필요하면 먼저 물어본다.", off: false, when: "원고 폴더 안 파일을 다룰 때" },
+    "old-episodes.md": { body: "# 기존 회차는 허락 없이 고치지 않는다\n\n- 작가가 허락하기 전에는 수정하지 않는다.", off: true, when: "항상 읽혀요" },
+  } as Record<string, { body: string; off: boolean; when: string }>,
+  async ruleRead(name: string): Promise<RuleDetail> {
+    const f = this.ruleFiles[name];
+    if (!f || /[\\/]|\.\./.test(name)) throw "그 규칙 파일을 찾지 못했어요.";
+    return { body: f.body, off: f.off };
+  },
+  async ruleWrite(name: string, body: string) {
+    await wait(400);
+    if (!this.ruleFiles[name]) throw "그 규칙 파일을 찾지 못했어요.";
+    this.ruleFiles[name].body = body;
+    return "HARNESS GENERATE: 반영했습니다.";
+  },
+  async ruleToggle(name: string, on: boolean) {
+    await wait(400);
+    if (!this.ruleFiles[name]) throw "그 규칙 파일을 찾지 못했어요.";
+    this.ruleFiles[name].off = !on;
+    return "HARNESS GENERATE: 반영했습니다.";
+  },
   async rules(): Promise<RulesView> {
+    const title = (b: string) => b.split("\n")[0].replace(/^#+\s*/, "");
+    const mine: RuleItem[] = this.hasRules
+      ? Object.entries(this.ruleFiles).map(([file, f]) => ({
+          level: "C" as const, title: title(f.body), detail: f.when === "항상 읽혀요" ? "" : f.when,
+          source: `project · ${file.replace(/\.md$/, "")}`, file, off: f.off, when: f.when,
+        }))
+      : [];
+    const base = await this.rulesBase();
+    return { packs: base.packs, items: [...base.items.map((i) => ({ ...i, file: "", off: false, when: "" })), ...mine] };
+  },
+  async rulesBase(): Promise<{ packs: string[]; items: Omit<RuleItem, "file" | "off" | "when">[] }> {
     return {
       packs: ["core"],
       items: [
@@ -103,7 +138,6 @@ const mock = {
         { level: "C", title: "Triage 먼저", detail: "작업을 받으면 등급(LIGHT / STANDARD / FULL)을 판정하고, 첫 응답에 한 줄을 쓴다", source: "core · r10-triage" },
         { level: "C", title: "결정은 사용자 몫", detail: "요구사항, trade-off, 정책, 최종 승인을 AI가 임의로 확정하지 않는다", source: "core · r20-decisions" },
         { level: "C", title: "완료는 근거로 판정", detail: "\"완료했습니다\"는 근거가 아니다", source: "core · r40-done" },
-        ...(this.hasRules ? [{ level: "C" as const, title: "등장인물 이름은 설정집을 따른다", detail: "이 파일들을 다룰 때: 원고/**", source: "project · names" }] : []),
       ],
     };
   },

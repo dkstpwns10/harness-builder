@@ -3,7 +3,7 @@ import { HarnessPanel } from "./components/HarnessPanel";
 import { Ledger } from "./components/Ledger";
 import { Sidebar } from "./components/Sidebar";
 import { ko } from "./i18n/ko";
-import { detectClis, harnessGenerate, harnessInstall, harnessRules, harnessStatus, harnessTrust, inspectFolder, onTurnEvent, pickFolder, sendMessage, stopTurn, turnChanges, undoTurn } from "./lib/bridge";
+import { detectClis, harnessGenerate, harnessInstall, harnessRules, harnessStatus, harnessTrust, inspectFolder, onTurnEvent, pickFolder, ruleRead, ruleToggle, ruleWrite, sendMessage, stopTurn, turnChanges, undoTurn } from "./lib/bridge";
 import { smokeConfig, smokeWatch } from "./lib/smoke";
 import { applyEvent } from "./lib/turns";
 import type { CliStatus, Engine, FolderInfo, HarnessStatus, RulesView, Turn } from "./lib/types";
@@ -93,7 +93,7 @@ export default function App() {
               }
               const view = await harnessRules(dir).catch(() => null);
               if (view) setHRules(view);
-              const rules = view?.items.filter((r) => r.source.startsWith("project ·")).length ?? 0;
+              const rules = view?.items.filter((r) => r.source.startsWith("project ·") && !r.off).length ?? 0;
               const note = { ok, text: ok ? ko.interview.synced(rules) : ko.interview.syncFailed(text) };
               setTurns((cur) => cur.map((x) => (x.id === t.id ? { ...x, rulesNote: note } : x)));
               return { ok, rules, text: note.text };
@@ -219,6 +219,27 @@ export default function App() {
             onInterview={() => {
               setTab("ledger");
               send(ko.interview.start);
+            }}
+            onTest={() => {
+              setTab("ledger");
+              send(ko.interview.test);
+            }}
+            onReadRule={(name) => ruleRead(folder ?? "", name)}
+            onSaveRule={async (name, body) => {
+              if (!folder) return;
+              try {
+                await ruleWrite(folder, name, body);
+              } finally {
+                await refreshHarness(folder);
+              }
+            }}
+            onToggleRule={async (name, on) => {
+              if (!folder) return;
+              try {
+                await ruleToggle(folder, name, on);
+              } finally {
+                await refreshHarness(folder);
+              }
             }}
             onInstall={async (dev) => {
               if (!folder) return;

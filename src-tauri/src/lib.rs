@@ -240,6 +240,32 @@ async fn harness_generate(dir: String) -> Result<String, String> {
     if ok { Ok(out) } else { Err(out) }
 }
 
+/// 규칙 파일을 바꾸기 전 원본을 보관한다 (하네스 checkpoint, 되돌리기 가능). 실패해도 막지 않는다.
+async fn keep_original(dir: &str) {
+    if harness::installed(Path::new(dir)) {
+        let _ = harness::run(Path::new(dir), &["checkpoint", "-q"]).await;
+    }
+}
+
+#[tauri::command]
+fn project_rule_read(dir: String, name: String) -> Result<harness::RuleDetail, String> {
+    harness::rule_read(Path::new(&dir), &name)
+}
+
+#[tauri::command]
+async fn project_rule_write(dir: String, name: String, body: String) -> Result<String, String> {
+    keep_original(&dir).await;
+    harness::rule_write(Path::new(&dir), &name, &body)?;
+    harness_generate(dir).await
+}
+
+#[tauri::command]
+async fn project_rule_toggle(dir: String, name: String, on: bool) -> Result<String, String> {
+    keep_original(&dir).await;
+    harness::rule_toggle(Path::new(&dir), &name, on)?;
+    harness_generate(dir).await
+}
+
 #[tauri::command]
 fn harness_rules(dir: String) -> harness::RulesView {
     harness::rules(Path::new(&dir))
@@ -296,7 +322,7 @@ pub fn run() {
         .manage(TurnControl::default())
         .invoke_handler(tauri::generate_handler![
             detect_clis, inspect_folder, send_message, stop_turn, smoke_config, smoke_report,
-            harness_status, harness_install, harness_trust, harness_rules, harness_generate, turn_changes, undo_turn
+            harness_status, harness_install, harness_trust, harness_rules, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn
         ])
         .run(tauri::generate_context!())
         .expect("하네스 빌더를 시작하지 못했습니다");

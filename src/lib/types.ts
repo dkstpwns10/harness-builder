@@ -45,6 +45,17 @@ export interface RuleItem {
   title: string;
   detail: string;
   source: string;
+  /** 내 규칙 파일 이름 (내 규칙이 아니면 빈 문자열) */
+  file: string;
+  /** 꺼 둔 규칙 */
+  off: boolean;
+  /** 언제 읽히는지 (규칙 파일만) */
+  when: string;
+}
+
+export interface RuleDetail {
+  body: string;
+  off: boolean;
 }
 
 export interface RulesView {

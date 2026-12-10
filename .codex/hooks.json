@@ -32,6 +32,17 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$(git rev-parse --show-toplevel)/.harness/hooks/prompt-submit.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

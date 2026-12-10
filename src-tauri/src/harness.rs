@@ -171,7 +171,11 @@ pub fn rules(dir: &Path) -> RulesView {
             let (title, rest) = title_of(&body);
             let load = get("load");
             let (level, when) = match load.as_str() {
-                "when" => ("B", format!("조건이 되면 하네스가 넣어요 ({})", get("when"))),
+                "when" => ("B", match get("when").as_str() {
+                    "context=heavy" => "대화가 길어지면 하네스가 알려 줘요 (기본 50% 이상)".to_string(),
+                    "context=full" => "대화가 거의 차면 하네스가 알려 줘요 (기본 75% 이상)".to_string(),
+                    w => format!("조건이 되면 하네스가 넣어요 ({w})"),
+                }),
                 "paths" => ("C", format!("이 파일들을 다룰 때: {}", get("paths").trim_matches(['[', ']']))),
                 "on-demand" => ("C", "필요할 때 AI가 찾아 읽어요".into()),
                 _ => ("C", String::new()),

@@ -15,7 +15,7 @@
 701260344	.codex/agents/reviewer.toml
 1450830996	.codex/agents/worker.toml
 3410450234	.codex/config.toml
-2190944435	.codex/hooks.json
+838045144	.codex/hooks.json
 1640553715	.codex/rules/harness.rules
 2763317881	.harness/VERSION
 2656905967	.harness/agents/architect.md
@@ -64,6 +64,8 @@
 3284981882	.harness/rules/core/r99-stop.md
 1844504331	.harness/rules/core/s40-state.md
 1130873578	.harness/rules/core/s50-vocab.md
+4227110659	.harness/rules/core/w10-context-heavy.md
+877625611	.harness/rules/core/w20-context-full.md
 965695900	.harness/rules/dev/a10-agents-note.md
 916700155	.harness/rules/dev/c20-claude.md
 2149843122	.harness/rules/dev/m20-map.md
@@ -74,7 +76,7 @@
 3390034787	.harness/rules/dev/r61-reuse.md
 3272326583	.harness/rules/dev/s10-forbidden.md
 124400276	.harness/rules/dev/s41-state.md
-2167550453	.harness/selftest
+2810628916	.harness/selftest
 3815614609	.harness/skills/bugfix/SKILL.md
 4087484870	.harness/skills/coding/SKILL.md
 3082954225	.harness/skills/feature/SKILL.md
@@ -94,7 +96,7 @@
 1257529992	.harness/skills/task-resume/SKILL.md
 2655025164	.harness/skills/testing/SKILL.md
 2982133454	.harness/sync
-3786797358	.harness/template.lock
+970792135	.harness/template.lock
 3614463699	.harness/templates/brief.md
 4145417435	.harness/templates/current.md
 153678230	.harness/templates/handoff.md

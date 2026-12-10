@@ -88,7 +88,7 @@ export function Sidebar({ clis, onRecheck, folder, folderInfo, onPickFolder }: P
         </button>
       </section>
 
-      <p className="cover-foot">0.1.0 · M0</p>
+      <p className="cover-foot">0.2.0 · M1</p>
     </aside>
   );
 }

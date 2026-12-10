@@ -245,3 +245,77 @@ h1, h2, h3, p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------------------------------------------------------------- 면 고르기 (탭): 장부의 색인 */
+.tabs { display: flex; gap: 2px; }
+.tab {
+  background: none; border: 0; border-bottom: 2.5px solid transparent; margin-bottom: -1px;
+  padding: 4px 2px 8px; margin-right: 18px; font-size: 17px; font-weight: 700; color: var(--ink-soft); cursor: pointer;
+  transition: color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+.tab:hover { color: var(--ink); }
+.tab.is-on { color: var(--ink); border-bottom-color: var(--ink); }
+
+/* ---------------------------------------------------------------- 하네스 면 */
+.panel { margin: 0 28px; padding: 8px 0 32px; max-width: 880px; display: flex; flex-direction: column; gap: 22px; }
+.sheet { border-top: 2px solid var(--rule-strong); border-bottom: 1px solid var(--rule); padding: 20px 0 22px calc(var(--col-time) + 12px); display: flex; flex-direction: column; gap: 12px; }
+.sheet h3 { font-size: 20px; font-weight: 700; letter-spacing: -0.015em; }
+.sheet-body { color: var(--ink-soft); max-width: 62ch; }
+.sheet-files { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.sheet-consent { background: linear-gradient(var(--paper-sunk), var(--paper-sunk)) no-repeat 0 0 / 100% 100%; padding-right: 20px; }
+.sheet-error { color: var(--red); font-weight: 600; font-size: 14px; }
+.sheet-actions { display: flex; gap: 10px; margin-top: 4px; }
+
+.packs { border: 0; margin: 4px 0 0; padding: 0; border-top: 1px solid var(--rule); max-width: 560px; }
+.pack {
+  display: grid; grid-template-columns: 22px 1fr; column-gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--rule); cursor: pointer;
+}
+.pack input { grid-row: 1 / 3; margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--pen); }
+.pack.is-fixed { cursor: default; }
+.pack-name { font-weight: 600; }
+.pack-note { font-size: 13px; color: var(--ink-soft); }
+
+.primary-btn {
+  display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 8px; padding: 9px 18px;
+  background: var(--pen); color: white; font-weight: 700; font-size: 14.5px; cursor: pointer;
+  transition: background-color 160ms var(--ease-out), transform 120ms var(--ease-out);
+}
+.primary-btn:hover:not(:disabled) { background: var(--pen-deep); }
+.primary-btn:active:not(:disabled) { transform: translateY(1px); }
+.primary-btn:disabled { background: var(--rule); color: var(--ink-soft); cursor: default; }
+
+.trust-line { font-size: 13.5px; color: var(--ink-soft); padding-left: calc(var(--col-time) + 12px); }
+
+.rules-head { display: flex; align-items: baseline; gap: 14px; border-bottom: 2px solid var(--rule-strong); padding-bottom: 8px; }
+.rules-head h3 { font-size: 17px; font-weight: 700; }
+.rules-packs { font-size: 13px; color: var(--ink-soft); }
+
+.level { display: grid; grid-template-columns: var(--col-time) 1fr; column-gap: 12px; }
+.level-head { grid-column: 1 / -1; display: grid; grid-template-columns: var(--col-time) auto 1fr; column-gap: 12px; align-items: baseline; padding: 4px 0 8px; }
+.level-mark {
+  width: 26px; height: 26px; display: inline-grid; place-items: center; border-radius: 50%;
+  font-size: 13px; font-weight: 800; border: 1.6px solid currentColor; align-self: center;
+}
+.level-A .level-mark { color: var(--ink); background: oklch(26% 0.03 255 / 0.06); }
+.level-B .level-mark { color: oklch(40% 0.09 152); }
+.level-C .level-mark { color: var(--ink-soft); border-style: dashed; }
+.level-head h4 { margin: 0; font-size: 15px; font-weight: 700; }
+.level-head p { font-size: 13px; color: var(--ink-soft); }
+.rule-list { grid-column: 2; list-style: none; margin: 0 0 10px; padding: 0; border-top: 1px solid var(--rule); }
+.rule-row { display: grid; grid-template-columns: minmax(0, 1fr) 180px; column-gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.rule-title { font-weight: 600; grid-column: 1; }
+.rule-detail { grid-column: 1; font-size: 13.5px; color: var(--ink-soft); }
+.rule-source { grid-column: 2; grid-row: 1 / 3; font-size: 12.5px; color: var(--ink-soft); text-align: right; align-self: start; padding-top: 2px; }
+
+/* ---------------------------------------------------------------- 결산의 바뀐 것과 되돌리기 */
+.change-list { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font-weight: 400; }
+.change { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.change-kind { color: var(--ink-soft); font-weight: 600; margin-right: 2px; }
+.undo-btn {
+  margin-top: 8px; display: inline-flex; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--pen);
+  background: var(--paper); color: var(--pen); font-size: 13px; font-weight: 700; cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+.undo-btn:hover { background: var(--pen-wash); }
+.undone { display: block; margin-top: 8px; font-size: 13px; color: var(--ink-soft); font-weight: 600; }
+.closing-files { display: flex; flex-direction: column; align-items: flex-start; }

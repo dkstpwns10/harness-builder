@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { EDIT_TOOLS, ko } from "../i18n/ko";
 import type { Block, Turn } from "../lib/types";
 import { IconPage, IconSend, IconStop } from "./Icons";
@@ -34,8 +34,10 @@ function ToolLine({ b, folder }: { b: Extract<Block, { type: "tool" }>; folder: 
   );
 }
 
-function TurnRows({ t, folder }: { t: Turn; folder: string | null }) {
-  const files = changedFiles(t, folder);
+function TurnRows({ t, folder, latest, onUndo }: { t: Turn; folder: string | null; latest: boolean; onUndo: (id: string) => void }) {
+  // 하네스가 있으면 턴 전후 비교(셸·다른 방법으로 바뀐 파일 포함), 없으면 파일 도구 기록
+  const files = t.changes ? t.changes.map((c) => c.path) : changedFiles(t, folder);
+  const canUndo = latest && t.status === "done" && !!t.since && !!t.changes?.length && !t.undone;
   const lastText = [...t.blocks].reverse().find((b) => b.type === "text");
   const closing =
     t.status === "done" ? ko.ledger.done(((t.durationMs ?? 0) / 1000).toFixed(1)) : t.status === "stopped" ? ko.ledger.stopped : ko.ledger.failed;
@@ -81,7 +83,24 @@ function TurnRows({ t, folder }: { t: Turn; folder: string | null }) {
             <span className="closing-text">{closing}</span>
             {t.error && <span className="closing-error">{t.error}</span>}
           </span>
-          <span className="cell-changes closing-files">{ko.ledger.changedFiles(files.length)}</span>
+          <span className="cell-changes closing-files">
+            {ko.ledger.changedFiles(files.length)}
+            {t.changes && t.changes.length > 0 && (
+              <span className="change-list">
+                {t.changes.map((c) => (
+                  <span key={c.path} className="change">
+                    <span className="change-kind">{ko.undo[c.change]}</span> {c.path}
+                  </span>
+                ))}
+              </span>
+            )}
+            {canUndo && (
+              <button className="undo-btn" onClick={() => onUndo(t.id)}>
+                {ko.undo.button}
+              </button>
+            )}
+            {t.undone && <span className="undone">{t.undone}</span>}
+          </span>
         </div>
       )}
     </section>
@@ -89,6 +108,10 @@ function TurnRows({ t, folder }: { t: Turn; folder: string | null }) {
 }
 
 interface Props {
+  tab: "ledger" | "harness";
+  onTab: (t: "ledger" | "harness") => void;
+  panel: ReactNode;
+  onUndo: (id: string) => void;
   turns: Turn[];
   folder: string | null;
   blocked: string | null;
@@ -98,7 +121,7 @@ interface Props {
   onNewPage: () => void;
 }
 
-export function Ledger({ turns, folder, blocked, running, onSend, onStop, onNewPage }: Props) {
+export function Ledger({ tab, onTab, panel, onUndo, turns, folder, blocked, running, onSend, onStop, onNewPage }: Props) {
   const [text, setText] = useState("");
   const body = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -136,12 +159,24 @@ export function Ledger({ turns, folder, blocked, running, onSend, onStop, onNewP
   return (
     <main className="page" aria-label={ko.ledger.title}>
       <header className="page-head">
-        <h2>{ko.ledger.title}</h2>
-        <button className="ghost-btn" onClick={onNewPage} disabled={running || turns.length === 0}>
-          <IconPage />
-          {ko.ledger.newPage}
-        </button>
+        <div className="tabs" role="tablist" aria-label="면 고르기">
+          {(["ledger", "harness"] as const).map((k) => (
+            <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? "is-on" : ""}`} onClick={() => onTab(k)}>
+              {ko.tabs[k]}
+            </button>
+          ))}
+        </div>
+        {tab === "ledger" && (
+          <button className="ghost-btn" onClick={onNewPage} disabled={running || turns.length === 0}>
+            <IconPage />
+            {ko.ledger.newPage}
+          </button>
+        )}
       </header>
+      {tab === "harness" ? (
+        <div className="page-body">{panel}</div>
+      ) : (
+      <>
       <div
         className="page-body"
         ref={body}
@@ -176,7 +211,7 @@ export function Ledger({ turns, folder, blocked, running, onSend, onStop, onNewP
             </ul>
           </div>
         ) : (
-          turns.map((t) => <TurnRows key={t.id} t={t} folder={folder} />)
+          turns.map((t, i) => <TurnRows key={t.id} t={t} folder={folder} latest={i === turns.length - 1} onUndo={onUndo} />)
         )}
         <div className="rules-fill" aria-hidden />
       </div>
@@ -213,6 +248,8 @@ export function Ledger({ turns, folder, blocked, running, onSend, onStop, onNewP
         </div>
         <p className="write-hint">{ko.composer.hint}</p>
       </form>
+      </>
+      )}
     </main>
   );
 }

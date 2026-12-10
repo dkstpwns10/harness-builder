@@ -6,7 +6,7 @@
 804546759	.claude/agents/prd-reviewer.md
 1545323764	.claude/agents/researcher.md
 3026036509	.claude/agents/reviewer.md
-2977452523	.claude/settings.json
+309820315	.claude/settings.json
 3208502013	.codex/agents/architect.toml
 1389049768	.codex/agents/debugger.toml
 4241851495	.codex/agents/prd-reviewer.toml
@@ -25,6 +25,7 @@
 1197567450	.harness/harness.toml
 2866003540	.harness/hooks/guard-bash.sh
 56176829	.harness/hooks/guard-paths.sh
+1986405226	.harness/hooks/prompt-submit.sh
 743505130	.harness/hooks/session-start.sh
 2192871853	.harness/integrity-check
 1159983599	.harness/lib/bin.sh
@@ -69,7 +70,7 @@
 3390034787	.harness/rules/dev/r61-reuse.md
 3272326583	.harness/rules/dev/s10-forbidden.md
 124400276	.harness/rules/dev/s41-state.md
-1659393079	.harness/selftest
+2846296186	.harness/selftest
 3815614609	.harness/skills/bugfix/SKILL.md
 4087484870	.harness/skills/coding/SKILL.md
 3082954225	.harness/skills/feature/SKILL.md
@@ -89,7 +90,7 @@
 1257529992	.harness/skills/task-resume/SKILL.md
 2655025164	.harness/skills/testing/SKILL.md
 2982133454	.harness/sync
-309701651	.harness/template.lock
+2196632176	.harness/template.lock
 4145417435	.harness/templates/current.md
 153678230	.harness/templates/handoff.md
 3405029625	.harness/templates/hitl-loop.sh

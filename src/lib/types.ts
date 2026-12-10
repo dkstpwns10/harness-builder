@@ -34,8 +34,35 @@ export type Block =
   | { type: "text"; messageId: string; text: string }
   | { type: "tool"; id: string; name: string; summary: string; path: string | null; state: "running" | "ok" | "error"; result?: string };
 
+export interface HarnessStatus {
+  installed: boolean;
+  version: string | null;
+  trust: { claude: boolean; codex: boolean };
+}
+
+export interface RuleItem {
+  level: "A" | "B" | "C";
+  title: string;
+  detail: string;
+  source: string;
+}
+
+export interface RulesView {
+  packs: string[];
+  items: RuleItem[];
+}
+
+export interface Change {
+  path: string;
+  change: "modified" | "created" | "deleted";
+}
+
 export interface Turn {
   id: string;
+  /** 턴 직전 checkpoint 시각 (유닉스 초). 0이면 하네스 없음 → 되돌리기 불가 */
+  since?: number;
+  changes?: Change[];
+  undone?: string;
   prompt: string;
   startedAt: number;
   status: "running" | "done" | "error" | "stopped";

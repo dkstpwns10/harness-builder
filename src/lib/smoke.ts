@@ -4,12 +4,18 @@ import type { CliStatus, TurnEvent } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-export async function smokeConfig(): Promise<{ dir: string; prompt: string } | null> {
+export interface Smoke {
+  dir: string;
+  prompt: string;
+  install: string | null;
+}
+
+export async function smokeConfig(): Promise<Smoke | null> {
   if (!inTauri) return null;
   return (await import("@tauri-apps/api/core")).invoke("smoke_config");
 }
 
-export function smokeWatch(startedAt: number, clis: CliStatus[] | null) {
+export function smokeWatch(startedAt: number, clis: CliStatus[] | null, after?: () => Promise<Record<string, unknown>>) {
   const deltaTimes: number[] = [];
   const renderedLengths: number[] = [];
   const onEvent = async ({ event }: TurnEvent) => {
@@ -29,6 +35,7 @@ export function smokeWatch(startedAt: number, clis: CliStatus[] | null) {
         finalAnswerChars: document.querySelector(".answer")?.textContent?.length ?? 0,
         closing: document.querySelector(".row-closing")?.textContent ?? null,
         end: event.kind,
+        ...(after ? await after() : {}),
       };
       (await import("@tauri-apps/api/core")).invoke("smoke_report", { report: JSON.stringify(report) });
     }

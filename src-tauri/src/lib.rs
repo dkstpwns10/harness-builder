@@ -1,6 +1,7 @@
 //! 하네스 빌더 코어. 화면(WebView)은 아래 명령을 invoke로 부르고, Claude 출력은 "turn-event" 이벤트로 받는다.
 
 pub mod cli;
+pub mod harness;
 pub mod stream;
 
 use serde::Serialize;
@@ -111,10 +112,17 @@ async fn send_message(
     dir: String,
     prompt: String,
     session_id: Option<String>,
-) -> Result<(), String> {
+) -> Result<i64, String> {
     let claude: PathBuf = cli::find("claude").ok_or("Claude Code를 찾지 못했습니다. 설치한 뒤 다시 확인을 눌러 주세요.")?;
     if !Path::new(&dir).is_dir() {
         return Err("작업 폴더가 없습니다. 폴더를 다시 골라 주세요.".into());
+    }
+    // 하네스가 있으면 턴 직전 상태를 보관한다 — 어떤 방법으로 파일이 바뀌어도 이 시각 기준으로 되돌릴 수 있게
+    let mut since = 0;
+    if harness::installed(Path::new(&dir)) {
+        let _ = harness::run(Path::new(&dir), &["checkpoint", "-q"]).await;
+        since = now_secs();
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await; // 같은 초에 바뀐 파일과 섞이지 않게
     }
     let stop = control.stop.clone();
     tauri::async_runtime::spawn(async move {
@@ -123,7 +131,63 @@ async fn send_message(
         })
         .await;
     });
-    Ok(())
+    Ok(since)
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HarnessStatus {
+    installed: bool,
+    version: Option<String>,
+    trust: harness::Trust,
+}
+
+#[tauri::command]
+fn harness_status(dir: String) -> HarnessStatus {
+    let p = Path::new(&dir);
+    HarnessStatus {
+        installed: harness::installed(p),
+        version: std::fs::read_to_string(p.join(".harness/VERSION")).ok().map(|v| v.trim().to_string()),
+        trust: harness::trust_state(p),
+    }
+}
+
+/// 하네스 설치: 기본(core)은 항상, 개발 팩은 선택.
+#[tauri::command]
+async fn harness_install(dir: String, dev: bool) -> Result<String, String> {
+    let packs = if dev { "core,dev" } else { "core" };
+    let (ok, out) = harness::run(Path::new(&dir), &["install", ".", "--packs", packs, "--targets", "claude,codex"]).await?;
+    if ok { Ok(out) } else { Err(out) }
+}
+
+/// 사용자가 동의한 뒤에만 부른다: ~/.claude.json, ~/.codex/config.toml 에 이 폴더를 신뢰함으로 등록.
+#[tauri::command]
+async fn harness_trust(dir: String) -> Result<String, String> {
+    let (ok, out) = harness::run(Path::new(&dir), &["trust", "."]).await?;
+    if ok { Ok(out) } else { Err(out) }
+}
+
+#[tauri::command]
+fn harness_rules(dir: String) -> harness::RulesView {
+    harness::rules(Path::new(&dir))
+}
+
+#[tauri::command]
+async fn turn_changes(dir: String, since: i64) -> Result<Vec<harness::Change>, String> {
+    if since <= 0 || !harness::installed(Path::new(&dir)) {
+        return Ok(vec![]);
+    }
+    harness::turn_diff(Path::new(&dir), since).await
+}
+
+#[tauri::command]
+async fn undo_turn(dir: String, since: i64) -> Result<String, String> {
+    let (ok, out) = harness::run(Path::new(&dir), &["undo-turn", "--since", &since.to_string()]).await?;
+    if ok { Ok(out) } else { Err(out) }
 }
 
 /// 자동 점검 모드 (HB_SMOKE_DIR, HB_SMOKE_PROMPT 가 있을 때만): 화면이 실제 프롬프트를 보내고 결과를 보고한 뒤 앱이 끝난다.
@@ -131,11 +195,13 @@ async fn send_message(
 struct SmokeConfig {
     dir: String,
     prompt: String,
+    /// "core" 또는 "dev"면 보내기 전에 앱의 설치 버튼과 같은 경로로 하네스를 설치하고, 끝난 뒤 '이번 답 되돌리기'까지 한다
+    install: Option<String>,
 }
 
 #[tauri::command]
 fn smoke_config() -> Option<SmokeConfig> {
-    Some(SmokeConfig { dir: std::env::var("HB_SMOKE_DIR").ok()?, prompt: std::env::var("HB_SMOKE_PROMPT").ok()? })
+    Some(SmokeConfig { dir: std::env::var("HB_SMOKE_DIR").ok()?, prompt: std::env::var("HB_SMOKE_PROMPT").ok()?, install: std::env::var("HB_SMOKE_INSTALL").ok() })
 }
 
 #[tauri::command]
@@ -156,7 +222,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(TurnControl::default())
-        .invoke_handler(tauri::generate_handler![detect_clis, inspect_folder, send_message, stop_turn, smoke_config, smoke_report])
+        .invoke_handler(tauri::generate_handler![
+            detect_clis, inspect_folder, send_message, stop_turn, smoke_config, smoke_report,
+            harness_status, harness_install, harness_trust, harness_rules, turn_changes, undo_turn
+        ])
         .run(tauri::generate_context!())
         .expect("하네스 빌더를 시작하지 못했습니다");
 }

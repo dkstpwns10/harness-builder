@@ -89,6 +89,17 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.harness/hooks/prompt-submit.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

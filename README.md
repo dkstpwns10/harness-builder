@@ -5,17 +5,21 @@
 - 제품 사실: [PRODUCT.md](PRODUCT.md) · 시각 체계(금전출납부): [DESIGN.md](DESIGN.md) · 결정: [docs/decisions.md](docs/decisions.md)
 - 계획서: https://claude.ai/artifact/DdYy85ievnJk3b42L2aFDE
 
-## 지금 되는 것 (M0)
+## 지금 되는 것 (M1)
 
 - Claude Code · Codex · Gemini CLI 설치·로그인 감지 (`src-tauri/src/cli.rs`)
 - 작업 폴더 고르기, 그 폴더의 하네스 설치 여부
 - Claude에게 일 맡기기: 답이 장부에 실시간으로 적히고, 도구 사용(파일 읽음·고침·명령 실행)이 줄로, 응답마다 결산(걸린 시간, 바뀐 파일)으로 닫힌다. 멈추기, 이어서 대화(같은 세션), 새 장
 - 한글 입력 조합 중 Enter는 보내지 않는다
+- **하네스 면**: 작업 폴더에 하네스 설치(기본 + 선택: 개발), 신뢰 등록(바뀌는 파일 두 곳을 보여 주고 동의를 받은 뒤 `harness trust`), 적용 중인 규칙을 강제 수준별로 — 도구가 막음(A) · 하네스가 막거나 보관(B) · AI에게 요청(C)
+- **이번 답 되돌리기**: 하네스가 있으면 보내기 직전에 `harness checkpoint`, 끝나면 `turn-diff`로 턴 전후를 비교해 결산에 바뀐 파일(고침·새로 만듦·지움)을 적고, 가장 최근 답은 `undo-turn`으로 통째로 되돌린다. Claude가 셸 명령으로 바꾼 파일도 잡힌다
+- `harness` 바이너리는 sidecar(`src-tauri/binaries/harness-<target>`)로 함께 배포한다 — `scripts/sync-harness.sh`로 harnessTemplate에서 빌드해 넣는다
 
 ## 개발
 
 ```bash
 npm install
+scripts/sync-harness.sh   # harness 바이너리를 sidecar 자리에 (../harnesstemplate)
 npm run tauri dev          # 앱
 npm run dev                # 화면만 (브라우저, 가짜 코어). ?state=noclaude 로 빈 상태
 .harness/verify quick      # 타입 검사 + Rust 단위 시험
@@ -38,7 +42,17 @@ HB_SMOKE_DIR=/tmp/hb-smoke HB_SMOKE_PROMPT="두 문단짜리 짧은 동화를 �
 
 2026-12-10 결과: 조각 129개가 6.6초에 걸쳐 도착, 화면의 답변이 105번 늘어남, 결산 줄 표시 (`"end":"done"`).
 
+```bash
+# M1: 설치 → Claude가 파일 도구와 셸로 고침 → 결산의 바뀐 것 → 이번 답 되돌리기
+HB_SMOKE_DIR=/tmp/hb-smoke2 HB_SMOKE_INSTALL=core \
+HB_SMOKE_PROMPT="원고/1화.md 의 첫 줄을 바꾸고, 셸 명령(printf)으로 원고/메모.txt 를 만들어 줘." \
+  xvfb-run -a src-tauri/target/debug/harness-builder | grep HB_SMOKE_REPORT
+```
+
+2026-12-10 결과: 결산에 `고침 원고/1화.md`, `새로 만듦 원고/메모.txt`, 되돌린 뒤 1화.md가 원래 내용과 같음(md5), 메모.txt 없어짐.
+
 ## 알려진 한계
 
-- Claude가 Bash로 파일을 쓰면(`printf > 파일`) 하네스의 수정 전 보관을 거치지 않는다 — M1에서 다룬다
-- Codex·Gemini 실행, 하네스 설치·인터뷰, 다크 모드, Windows·macOS 실제 실행은 아직
+- 되돌리기는 가장 최근 답만 (그 전 답을 되돌리면 이후 답의 변경까지 섞인다). 파일 3,000개·300MB를 넘는 폴더는 checkpoint를 건너뛰어 파일 도구로 고친 것만 되돌릴 수 있다
+- Codex 0.169: 앱에서 실행하는 경로는 아직 없다. Codex 쪽 hook은 `/hooks` 신뢰가 필요하고 code-mode `exec`에는 PreToolUse가 불리지 않는다 (harnessTemplate README 3-2) — 앱이 턴마다 checkpoint를 직접 하는 이유
+- 인터뷰로 하네스 만들기(M2), 스킬(M3), 다크 모드, Windows·macOS 실제 실행은 아직

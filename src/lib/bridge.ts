@@ -1,5 +1,5 @@
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
-import type { CliStatus, FolderInfo, TurnEvent, UiEvent } from "./types";
+import type { Change, CliStatus, FolderInfo, HarnessStatus, RulesView, TurnEvent, UiEvent } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -24,7 +24,19 @@ export async function pickFolder(): Promise<string | null> {
   return mock.pick();
 }
 
-export async function sendMessage(turnId: string, dir: string, prompt: string, sessionId: string | null): Promise<void> {
+async function call<T>(cmd: string, args: Record<string, unknown>, fallback: () => Promise<T>): Promise<T> {
+  if (inTauri) return (await import("@tauri-apps/api/core")).invoke<T>(cmd, args);
+  return fallback();
+}
+
+export const harnessStatus = (dir: string) => call<HarnessStatus>("harness_status", { dir }, () => mock.harnessStatus());
+export const harnessInstall = (dir: string, dev: boolean) => call<string>("harness_install", { dir, dev }, () => mock.install(dev));
+export const harnessTrust = (dir: string) => call<string>("harness_trust", { dir }, () => mock.trust());
+export const harnessRules = (dir: string) => call<RulesView>("harness_rules", { dir }, () => mock.rules());
+export const turnChanges = (dir: string, since: number) => call<Change[]>("turn_changes", { dir, since }, () => mock.changes());
+export const undoTurn = (dir: string, since: number) => call<string>("undo_turn", { dir, since }, () => mock.undo());
+
+export async function sendMessage(turnId: string, dir: string, prompt: string, sessionId: string | null): Promise<number> {
   if (inTauri) return (await import("@tauri-apps/api/core")).invoke("send_message", { turnId, dir, prompt, sessionId });
   return mock.send(turnId, prompt);
 }
@@ -58,8 +70,45 @@ const mock = {
       { id: "gemini", installed: false, path: null, version: null, login: "no" },
     ];
   },
+  installed: params.get("state") !== "noharness",
+  trusted: false,
   async inspect(dir: string): Promise<FolderInfo> {
-    return { exists: true, name: dir.split("/").pop() || dir, harness: true, harnessVersion: "0.3.0" };
+    return { exists: true, name: dir.split("/").pop() || dir, harness: this.installed, harnessVersion: this.installed ? "0.3.0" : null };
+  },
+  async harnessStatus(): Promise<HarnessStatus> {
+    return { installed: this.installed, version: this.installed ? "0.3.0" : null, trust: { claude: this.trusted, codex: this.trusted } };
+  },
+  async install(_dev: boolean) {
+    await wait(900);
+    this.installed = true;
+    return "HARNESS INSTALL: harness 0.3.0 를 설치했습니다.";
+  },
+  async trust() {
+    await wait(400);
+    this.trusted = true;
+    return "HARNESS TRUST: 등록했습니다.";
+  },
+  async rules(): Promise<RulesView> {
+    return {
+      packs: ["core"],
+      items: [
+        { level: "A", title: "비밀 파일 읽기·수정 금지", detail: ".env, 키 파일 (Claude Code)", source: "harness.toml · core" },
+        { level: "B", title: "고치기 전 원본 보관", detail: "AI가 파일을 고치거나 지우기 전 내용을 보관해, 답마다 되돌릴 수 있어요", source: "하네스 안전망" },
+        { level: "B", title: "작업 폴더 밖 수정 막기", detail: "이 폴더 밖의 파일은 고치지 못하게 해요", source: "하네스 안전망" },
+        { level: "B", title: "되돌릴 수 없는 명령 막기", detail: "통째 삭제, 이력 지우기, 비밀 정보 출력 같은 명령", source: "하네스 안전망" },
+        { level: "C", title: "Triage 먼저", detail: "작업을 받으면 등급(LIGHT / STANDARD / FULL)을 판정하고, 첫 응답에 한 줄을 쓴다", source: "core · r10-triage" },
+        { level: "C", title: "결정은 사용자 몫", detail: "요구사항, trade-off, 정책, 최종 승인을 AI가 임의로 확정하지 않는다", source: "core · r20-decisions" },
+        { level: "C", title: "완료는 근거로 판정", detail: "\"완료했습니다\"는 근거가 아니다", source: "core · r40-done" },
+        { level: "C", title: "등장인물 이름은 설정집을 따른다", detail: "이 파일들을 다룰 때: 원고/**", source: "project · names" },
+      ],
+    };
+  },
+  async changes(): Promise<Change[]> {
+    return [{ path: "원고/1화.md", change: "modified" }];
+  },
+  async undo() {
+    await wait(300);
+    return "UNDO: 1개 파일을 되돌렸습니다.";
   },
   async pick() {
     return "/Users/me/문서/웹소설-염동력";
@@ -67,7 +116,7 @@ const mock = {
   emit(turnId: string, event: UiEvent, at: number) {
     this.timers.push(window.setTimeout(() => this.listeners.forEach((l) => l({ turnId, event })), at));
   },
-  async send(turnId: string, _prompt: string) {
+  async send(turnId: string, _prompt: string): Promise<number> {
     const m1 = "msg_mock_1";
     const m2 = "msg_mock_2";
     this.emit(turnId, { kind: "session", sessionId: "mock-session", model: "mock" }, 300);
@@ -82,6 +131,7 @@ const mock = {
     [...second].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: m2, text: ch }, 3000 + i * 18));
     const end = 3000 + second.length * 18 + 300;
     this.emit(turnId, { kind: "done", isError: false, result: second, durationMs: end, sessionId: "mock-session" }, end);
+    return this.installed ? Math.floor(Date.now() / 1000) : 0;
   },
   async stop() {
     this.timers.forEach(clearTimeout);

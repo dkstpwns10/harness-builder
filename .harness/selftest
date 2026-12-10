@@ -153,6 +153,7 @@ pe 2 '{"tool_name":"Write","tool_input":{"file_path":"/p/../outside.txt"}}'
 pe 0 '{"tool_name":"Write","tool_input":{"file_path":"/tmp/harness-selftest-scratch.txt"}}'
 pe 2 '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: ../escape.txt\n+x\n*** End Patch"}}'
 bk() { printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/%s"}}' "$W" "$1" | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/guard-paths.sh >/dev/null 2>&1; }
+rm -rf .harness/state/backup   # 앞의 guard-bash 시험도 셸 대상 보관을 남긴다
 mkdir -p notes; echo v1 > notes/a.txt
 bk notes/a.txt; echo v2 > notes/a.txt
 bk notes/a.txt; bk notes/a.txt; echo v3 > notes/a.txt
@@ -171,6 +172,41 @@ expect_rc 0 "restore: 새로 만든 파일" sh .harness/restore notes/new.txt
 expect_rc 1 "restore: 없는 대상" sh .harness/restore nosuch.txt
 printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/.harness/state/x.md"}}' "$W" | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/guard-paths.sh >/dev/null 2>&1
 grep -q '.harness/state/x.md' .harness/state/backup/index.tsv && bad "backup: .harness/state는 보관하지 않음" || ok
+rm -rf notes .harness/state/backup
+# 셸 명령으로 쓰거나 지우는 파일도 실행 전에 보관한다 (0.3.0)
+sbk() { printf '{"tool_name":"Bash","cwd":"%s","tool_input":{"command":"%s"}}' "$W" "$1" | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/guard-bash.sh >/dev/null 2>&1; }
+rm -rf notes .harness/state/backup; mkdir -p notes/sub; echo keep > notes/a.txt; echo gone > notes/c.txt; echo deep > notes/sub/d.txt
+sbk "printf x > notes/a.txt"; printf x > notes/a.txt
+sbk "rm notes/c.txt"; rm notes/c.txt
+sbk "rm -r notes/sub"; rm -r notes/sub
+sbk "printf y > notes/brand-new.txt"; printf y > notes/brand-new.txt
+grep -q '	notes/a.txt	' .harness/state/backup/index.tsv && grep -q '	notes/c.txt	' .harness/state/backup/index.tsv && grep -q '	notes/sub/d.txt	' .harness/state/backup/index.tsv && ok || bad "bash backup: 리다이렉트·rm·rm -r 대상 보관"
+grep -q '	notes/brand-new.txt	-	' .harness/state/backup/index.tsv && ok || bad "bash backup: 새로 만들 파일은 '없었음'으로 기록"
+sh .harness/restore notes/c.txt >/dev/null && [ "$(cat notes/c.txt)" = gone ] && ok || bad "bash backup: rm으로 지운 파일 되살림"
+sh .harness/restore notes/sub/d.txt >/dev/null && [ "$(cat notes/sub/d.txt)" = deep ] && ok || bad "bash backup: rm -r로 지운 폴더 안 파일 되살림"
+# checkpoint + undo-turn: 훅을 거치지 않은 변경(스크립트·다른 CLI)도 턴 단위로 되돌린다
+# 안전: 턴 시작 전에 checkpoint가 없으면 기록 없는 파일을 '새 파일'로 보고 지우지 않는다
+rm -rf notes .harness/state/backup; mkdir -p notes; T0=$(date +%s); sleep 1; echo mine > notes/old-work.txt
+"$W/.harness/bin/harness" undo-turn --since "$T0" >/dev/null 2>&1
+[ -f notes/old-work.txt ] && ok || bad "undo-turn: checkpoint 없이는 기록 없는 파일을 지우지 않음"
+rm -rf notes .harness/state/backup; mkdir -p notes; echo one > notes/x.txt; echo two > notes/y.txt
+expect_rc 0 "checkpoint" "$W/.harness/bin/harness" checkpoint
+expect_out "새로 보관" "checkpoint: 보관 수 보고"
+"$W/.harness/bin/harness" checkpoint > "$TMP/out"; expect_out "중 0개를" "checkpoint: 안 바뀐 파일은 다시 보관하지 않음"
+T=$(( $(date +%s) )); sleep 1
+echo ONE > notes/x.txt; rm notes/y.txt; echo new > notes/z.txt     # 훅 없이 바꿈
+"$W/.harness/bin/harness" turn-diff --since "$T" --json > "$TMP/out"
+expect_out '"path":"notes/x.txt","change":"modified"' "turn-diff: 고친 파일"
+expect_out '"path":"notes/y.txt","change":"deleted"' "turn-diff: 지운 파일"
+expect_out '"path":"notes/z.txt","change":"created"' "turn-diff: 새 파일"
+expect_rc 0 "undo-turn" "$W/.harness/bin/harness" undo-turn --since "$T"
+[ "$(cat notes/x.txt)" = one ] && [ "$(cat notes/y.txt)" = two ] && [ ! -e notes/z.txt ] && ok || bad "undo-turn: 턴 시작 상태로 (고침·지움·새 파일)"
+"$W/.harness/bin/harness" turn-diff --since "$T" > "$TMP/out"; expect_out "바뀐 파일 없음" "undo-turn 뒤 변경 없음"
+printf '{"session_id":"x","source":"startup"}' | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/prompt-submit.sh > "$TMP/out" 2>&1
+[ ! -s "$TMP/out" ] && ok || bad "prompt-submit hook: 출력 없음 (context에 넣지 않음)"
+grep -q '"UserPromptSubmit"' .claude/settings.json && ok || bad "generate: Claude UserPromptSubmit hook"
+sbk "echo hi > /etc/harness-selftest.txt"
+grep -q 'etc/harness-selftest' .harness/state/backup/index.tsv && bad "bash backup: 작업 폴더 밖은 보관하지 않음" || ok
 rm -rf notes .harness/state/backup
 
 # ---------- sync ----------
@@ -283,7 +319,7 @@ if [ -x "$H" ] && [ -f .harness/harness.toml ]; then
   FH="$TMP/home"; mkdir -p "$FH"; printf '{"numStartups": 3, "projects": {}}\n' > "$FH/.claude.json"
   expect_rc 0 "trust" env HOME="$FH" CODEX_HOME= "$H" trust "$I"
   ABS=$(cd "$I" && pwd -P)
-  python3 -c "import json,sys;d=json.load(open(sys.argv[1]));assert d['projects'][sys.argv[2]]['hasTrustDialogAccepted'] is True and d['numStartups']==3" "$FH/.claude.json" "$ABS" 2>/dev/null && ok || bad "trust: ~/.claude.json 에 신뢰 등록, 다른 값 유지"
+  { ! command -v python3 >/dev/null 2>&1 || python3 -c "import json,sys;d=json.load(open(sys.argv[1]));assert d['projects'][sys.argv[2]]['hasTrustDialogAccepted'] is True and d['numStartups']==3" "$FH/.claude.json" "$ABS" 2>/dev/null; } && ok || bad "trust: ~/.claude.json 에 신뢰 등록, 다른 값 유지"
   env HOME="$FH" CODEX_HOME= "$H" trust "$I" >/dev/null
   [ "$(grep -c "^\[projects.\"$ABS\"\]" "$FH/.codex/config.toml")" = 1 ] && grep -q '^trust_level = "trusted"' "$FH/.codex/config.toml" && ok || bad "trust: Codex config.toml 한 번만 등록"
   [ -f "$FH/.claude.json.harness-bak" ] && ok || bad "trust: 바꾸기 전 ~/.claude.json 보관"

@@ -13,3 +13,4 @@ AGENTS.override.md
 .env
 .env.*
 !.env.example
+src-tauri/binaries/

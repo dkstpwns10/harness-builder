@@ -8,6 +8,7 @@
 86767225	.harness/harness.toml
 2866003540	.harness/hooks/guard-bash.sh
 56176829	.harness/hooks/guard-paths.sh
+1986405226	.harness/hooks/prompt-submit.sh
 743505130	.harness/hooks/session-start.sh
 2192871853	.harness/integrity-check
 1159983599	.harness/lib/bin.sh
@@ -52,7 +53,7 @@
 3390034787	.harness/rules/dev/r61-reuse.md
 3272326583	.harness/rules/dev/s10-forbidden.md
 124400276	.harness/rules/dev/s41-state.md
-1659393079	.harness/selftest
+2846296186	.harness/selftest
 3815614609	.harness/skills/bugfix/SKILL.md
 4087484870	.harness/skills/coding/SKILL.md
 3082954225	.harness/skills/feature/SKILL.md

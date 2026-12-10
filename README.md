@@ -73,7 +73,7 @@ HB_SMOKE_ENGINE=codex HB_SMOKE_DIR=/tmp/hb-cx HB_SMOKE_INSTALL=core HB_SMOKE_PRO
   - `src-tauri/tests/fixtures/gemini-stream.jsonl`은 위 소스의 필드(`init{session_id,model}` `message{role,content,delta}` `tool_use{tool_name,tool_id,parameters}` `tool_result{tool_id,status,output,error}` `error{severity,message}` `result{status,error,stats{duration_ms}}`)대로 **손으로 쓴 것**이다 (실제 출력이 아님). 로그인된 PC에서 실제 출력으로 교체해야 한다.
 - 모든 엔진에서 프롬프트는 명령줄이 아니라 표준 입력으로 넘긴다 (Claude `-p`, Codex `exec -`, Gemini `-p ""`). Windows에서 자식 프로세스는 `CREATE_NO_WINDOW`로 띄운다 (`src-tauri/src/proc.rs`). Windows 실제 실행은 아직 미확인.
 - Codex 0.169: 답이 글자 단위로 흘러오지 않고 완성본으로 온다. Codex 쪽 hook은 `/hooks` 신뢰가 필요하고 code-mode `exec`에는 PreToolUse가 불리지 않는다 (harnessTemplate README 3-2) — 앱이 턴마다 checkpoint를 직접 하는 이유
-- 인터뷰 여러 턴은 Claude CLI로만 점검했다 (2026-12-10: 질문 3개+추천 → 초안, 저장 안 함 → "저장해 주세요" 뒤에 규칙 3개). 앱 버튼으로 여러 턴은 사람이 직접 확인 필요. Codex로 인터뷰는 미점검
+- 인터뷰 여러 턴은 Claude CLI로만 점검했다 (2026-12-10: 질문 3개+추천 → 초안, 저장 안 함 → "저장해 주세요" 뒤에 규칙 3개). 앱 버튼으로 여러 턴은 사람이 직접 확인 필요. Codex 인터뷰(답 묶음 한 턴, 앱 점검)는 2026-12-11 통과 — 규칙 1개 생성·반영
 - 스킬 배지 (2026-12-11 공식 19개 실측): 안전 8, 주의 10(docx·xlsx·pptx·pdf 포함 — 스크립트가 있음), 위험 1(claude-api — 스크립트가 API 키 환경 변수를 꼭 집어 읽음). 정적 검사는 패턴 기반이라 보안 경계가 아니다 (출처를 좁게 두는 이유)
 - Windows: `x86_64-pc-windows-gnu` 대상 `cargo check` 통과(리소스 컴파일러는 가짜로). Windows·macOS 실제 빌드·실행은 `.github/workflows/app.yml`(3 OS) — 저장소를 GitHub에 올려야 돈다
 - 다크 모드, MCP 연결 도구, 권한 수준(보수/보통/자유) 화면은 MVP 밖 (베타 피드백 뒤)

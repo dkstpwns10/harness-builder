@@ -1,5 +1,5 @@
 # 하네스 파일 지문. .harness/manifest --update 가 만든다. 직접 고치지 않는다.
-1060436203	AGENTS.md
+445539720	AGENTS.md
 2909377158	CLAUDE.md
 1497450777	.claude/agents/architect.md
 4032958148	.claude/agents/debugger.md
@@ -52,7 +52,7 @@
 3734494477	.harness/rules/core/m30-map.md
 1051719098	.harness/rules/core/m50-map.md
 1836600565	.harness/rules/core/r10-triage.md
-520888903	.harness/rules/core/r12-orchestrate.md
+585934515	.harness/rules/core/r12-orchestrate.md
 2296503262	.harness/rules/core/r20-decisions.md
 622505507	.harness/rules/core/r40-done.md
 1969639893	.harness/rules/core/r60-scope.md
@@ -94,7 +94,7 @@
 1257529992	.harness/skills/task-resume/SKILL.md
 2655025164	.harness/skills/testing/SKILL.md
 2982133454	.harness/sync
-1719026261	.harness/template.lock
+3786797358	.harness/template.lock
 3614463699	.harness/templates/brief.md
 4145417435	.harness/templates/current.md
 153678230	.harness/templates/handoff.md

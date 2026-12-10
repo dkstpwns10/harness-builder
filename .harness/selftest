@@ -292,6 +292,10 @@ if [ -x "$H" ] && [ -f .harness/harness.toml ]; then
   grep -q 'ktlint' AGENTS.md && bad "generate paths: 본문은 진입 문서에 넣지 않음" || ok
   grep -q '\[배포 절차\](.harness/project/rules/deploy.md) — 배포를 요청받았을 때' AGENTS.md && ok || bad "generate on-demand: 링크만"
   grep -q '설계 승인 전에' AGENTS.md && bad "generate when: 진입 문서에 넣지 않음" || ok
+  printf -- '---\r\nload: paths\r\npaths: ["docs/**"]\r\nkind: rule\r\n---\r\nCRLF 규칙 본문.\r\n' > .harness/project/rules/crlf.md
+  "$H" generate >/dev/null
+  grep -q 'crlf](.harness/project/rules/crlf.md)' AGENTS.md && ! grep -q 'load: paths' AGENTS.md && ok || bad "generate: Windows 줄 끝(CRLF) 규칙도 설정 부분을 읽음"
+  rm -f .harness/project/rules/crlf.md
   printf '# Current Task\n- Task: t\n- Triage / Workflow: FULL / feature\n' > .harness/state/current.md
   CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh </dev/null > "$TMP/out" 2>&1
   expect_out "FULL 작업은 설계 승인 전에" "session-start when: 조건이 맞으면 주입"
@@ -348,6 +352,74 @@ if [ -x "$H" ] && [ -f .harness/harness.toml ]; then
   env HOME="$FH" CODEX_HOME= "$H" trust "$I" >/dev/null
   [ "$(grep -c "^\[projects.\"$ABS\"\]" "$FH/.codex/config.toml")" = 1 ] && grep -q '^trust_level = "trusted"' "$FH/.codex/config.toml" && ok || bad "trust: Codex config.toml 한 번만 등록"
   [ -f "$FH/.claude.json.harness-bak" ] && ok || bad "trust: 바꾸기 전 ~/.claude.json 보관"
+  [ ! -e "$FH/.gemini/trustedFolders.json" ] && ok || bad "trust: 기본 동작은 Gemini 신뢰 파일을 건드리지 않음"
+
+  # ---------- Gemini CLI 대상 (0.3.x) ----------
+  GD="$TMP/gem dir"
+  expect_rc 0 "install: gemini 대상 포함" "$H" install "$GD" --packs core,dev --targets claude,codex,gemini
+  [ -f "$GD/.gemini/settings.json" ] && [ -f "$GD/.gemini/agents/worker.md" ] && [ -f "$GD/.geminiignore" ] && [ -f "$GD/.agents/skills/task-done/SKILL.md" ] && ok || bad "gemini: 설정·agent·ignore·skill 생성"
+  grep -q '^\.gemini/settings.json$' "$GD/.harness/generated.list" && grep -q '^\.gemini/agents/worker.md$' "$GD/.harness/generated.list" && ok || bad "gemini: generated.list 에 포함"
+  (cd "$GD" && "$H" generate --check >/dev/null) && ok || bad "gemini: generate --check 일치"
+  grep -q '\.gemini/agents/' "$GD/AGENTS.md" && ok || bad "gemini: 진입 문서 Subagent 절에 .gemini/agents 안내"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$GD/.gemini/settings.json" <<'PYEOF' 2>"$TMP/out" && ok || bad "gemini: settings.json 구조: $(cat "$TMP/out")"
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["context"]["fileName"][0] == "AGENTS.md"
+assert "run_shell_command(git reset --hard)" in d["tools"]["exclude"]
+assert "run_shell_command(git status)" in d["tools"]["allowed"]
+assert not any(a.startswith("run_shell_command(.harness/memory-check") for a in d["tools"]["allowed"]), "ask 명령 앞부분 allow 금지"
+h = d["hooks"]
+assert h["BeforeTool"][0]["matcher"] == "run_shell_command" and h["BeforeTool"][1]["matcher"] == "write_file|replace"
+assert "BeforeAgent" in h and "SessionStart" in h
+assert all("--gemini" in x["command"] for g in h.values() for e in g for x in e["hooks"])
+PYEOF
+  fi
+  head -4 "$GD/.gemini/agents/worker.md" | grep -q '^name: worker$' && grep -q '^  - write_file$' "$GD/.gemini/agents/worker.md" && ! grep -q 'write_file' "$GD/.gemini/agents/reviewer.md" && ok || bad "gemini: agent 도구 (worker만 쓰기)"
+  grep -q '^!\.env\.example$' "$GD/.geminiignore" && grep -q '^\.env$' "$GD/.geminiignore" && ok || bad "gemini: .geminiignore 에 deny_read"
+  # Claude·Codex 결과는 gemini 유무와 무관
+  cp "$GD/.claude/settings.json" "$TMP/cs.json"; cp "$GD/AGENTS.md" "$TMP/ga.md"; cp "$GD/.codex/hooks.json" "$TMP/ch.json"
+  sed -i.bak 's/^targets = .*/targets = ["claude", "codex"]/' "$GD/.harness/harness.toml"
+  (cd "$GD" && "$H" generate >/dev/null)
+  [ ! -e "$GD/.gemini/settings.json" ] && [ ! -e "$GD/.geminiignore" ] && [ -f "$GD/.agents/skills/task-done/SKILL.md" ] && ok || bad "gemini: 대상을 빼면 .gemini 생성물 삭제, .agents/skills 는 codex 때문에 유지"
+  cmp -s "$GD/.claude/settings.json" "$TMP/cs.json" && cmp -s "$GD/.codex/hooks.json" "$TMP/ch.json" && ok || bad "gemini: Claude·Codex 설정은 gemini 유무와 무관"
+  [ "$(diff "$TMP/ga.md" "$GD/AGENTS.md" | grep -c '^>')" = 1 ] && ok || bad "gemini: 진입 문서 차이는 Subagent 줄 하나뿐"
+  mv "$GD/.harness/harness.toml.bak" "$GD/.harness/harness.toml"; (cd "$GD" && "$H" generate >/dev/null)
+  # hook 입력: Gemini BeforeTool 형식 (run_shell_command / write_file / replace + 최상위 cwd)
+  gg() { printf '{"session_id":"s","transcript_path":"/x","cwd":"%s","hook_event_name":"BeforeTool","timestamp":"t","tool_name":"run_shell_command","tool_input":{"command":"%s"}}' "$GD" "$1" | (cd "$GD" && HARNESS_ROOT="$GD" sh .harness/hooks/guard-bash.sh --gemini) >"$TMP/out" 2>&1; echo $?; }
+  [ "$(gg 'git push --force origin main')" = 2 ] && ok || bad "gemini guard-bash: force push 차단 (exit 2)"
+  expect_out "BLOCKED by harness guard" "gemini guard-bash: 차단 이유가 stderr 로"
+  [ "$(gg 'git status')" = 0 ] && ok || bad "gemini guard-bash: 일반 명령 통과"
+  gw() { printf '{"session_id":"s","cwd":"%s","hook_event_name":"BeforeTool","tool_name":"%s","tool_input":{"file_path":"%s","content":"x"}}' "$GD" "$1" "$2" | (cd "$GD" && HARNESS_ROOT="$GD" sh .harness/hooks/guard-paths.sh --gemini) >"$TMP/out" 2>&1; echo $?; }
+  [ "$(gw write_file "$GD/.env")" = 2 ] && ok || bad "gemini guard-paths: write_file .env 차단"
+  [ "$(gw replace "$GD/.gemini/settings.json")" = 2 ] && ok || bad "gemini guard-paths: .gemini 하네스 파일 차단"
+  [ "$(gw write_file "$GD/AGENTS.md")" = 2 ] && ok || bad "gemini guard-paths: AGENTS.md 차단"
+  [ "$(gw write_file "$GD/src/a.txt")" = 0 ] && ok || bad "gemini guard-paths: 작업 파일 통과"
+  [ "$(gw write_file /etc/hosts)" = 2 ] && ok || bad "gemini guard-paths: 작업 폴더 밖 차단"
+  # SessionStart: 모델 context 는 JSON additionalContext 로만 간다
+  mkdir -p "$GD/.harness/state"; printf -- '- Task: gem\n- Triage: LIGHT\n' > "$GD/.harness/state/current.md"
+  printf '{"session_id":"s","cwd":"%s","hook_event_name":"SessionStart","timestamp":"t","source":"startup"}' "$GD" | (cd "$GD" && HARNESS_ROOT="$GD" sh .harness/hooks/session-start.sh --gemini) >"$TMP/out" 2>&1; rc=$?
+  [ "$rc" = 0 ] && ok || bad "gemini session-start: exit 0"
+  expect_out '"hookEventName":"SessionStart"' "gemini session-start: hookSpecificOutput 이벤트 이름"
+  expect_out 'additionalContext' "gemini session-start: additionalContext"
+  expect_out 'Task: gem' "gemini session-start: current.md 요약이 context 에 들어감"
+  { ! command -v python3 >/dev/null 2>&1 || python3 -c "import json;d=json.load(open('$TMP/out'));assert 'HARNESS' in d['hookSpecificOutput']['additionalContext']" 2>/dev/null; } && ok || bad "gemini session-start: stdout 전체가 JSON 한 개"
+  rm -f "$GD/.harness/state/current.md"
+  printf '{"session_id":"s","cwd":"%s","hook_event_name":"BeforeAgent","timestamp":"t","prompt":"hi","transcript_path":"/nonexistent"}' "$GD" | (cd "$GD" && HARNESS_ROOT="$GD" sh .harness/hooks/prompt-submit.sh --gemini) >"$TMP/out" 2>&1
+  [ ! -s "$TMP/out" ] && ok || bad "gemini prompt-submit: 평소에는 출력 없음"
+  # trust --gemini (가짜 HOME, 기존 항목 유지, 중복 등록 없음)
+  GH="$TMP/ghome"; mkdir -p "$GH/.gemini"; printf '{"/other/proj": "TRUST_PARENT"}\n' > "$GH/.gemini/trustedFolders.json"
+  expect_rc 0 "trust --gemini" env HOME="$GH" CODEX_HOME= GEMINI_CLI_TRUSTED_FOLDERS_PATH= "$H" trust "$GD" --gemini
+  GABS=$(cd "$GD" && pwd -P)
+  { ! command -v python3 >/dev/null 2>&1 || python3 -c "import json,sys;d=json.load(open(sys.argv[1]));assert d[sys.argv[2]]=='TRUST_FOLDER' and d['/other/proj']=='TRUST_PARENT' and len(d)==2" "$GH/.gemini/trustedFolders.json" "$GABS" 2>/dev/null; } && ok || bad "trust --gemini: trustedFolders.json 에 TRUST_FOLDER 등록, 기존 항목 유지"
+  [ ! -e "$GH/.claude.json" ] && [ ! -e "$GH/.codex/config.toml" ] && ok || bad "trust --gemini: 다른 CLI 설정은 건드리지 않음"
+  # 기본 trust 는 targets 에 gemini 가 있어도 Gemini 파일을 건드리지 않는다
+  GH2="$TMP/ghome2"; mkdir -p "$GH2"
+  env HOME="$GH2" CODEX_HOME= "$H" trust "$GD" >/dev/null 2>&1
+  [ ! -e "$GH2/.gemini/trustedFolders.json" ] && ok || bad "trust: targets에 gemini가 있어도 기본 동작은 Gemini 신뢰 파일 미수정"
+  # upgrade 가 gemini 파일을 다룬다 (사용자가 targets 를 골랐으므로 harness.toml 수정으로 유지)
+  expect_rc 0 "upgrade: gemini 대상 폴더" "$H" upgrade "$GD"
+  (cd "$GD" && "$H" generate --check >/dev/null) && [ -f "$GD/.gemini/settings.json" ] && ok || bad "upgrade 후 gemini 생성물 유지·일치"
 fi
 
 # ---------- memory-check ----------

@@ -71,6 +71,21 @@ export const ko = {
       C: { title: "AI에게 지키라고 요청해요", note: "지침이에요. 잘 지키지만 강제되지는 않아요." },
     } as Record<string, { title: string; note: string }>,
   },
+  interview: {
+    startTitle: "내 일에 맞게 규칙 만들기",
+    startBody: "Claude가 일과 지킬 것을 몇 가지 물어보고, 답에 맞춰 이 폴더의 규칙을 만들어 줘요. 몇 분이면 돼요.",
+    startButton: "규칙 만들기",
+    redoTitle: "규칙 다시 다듬기",
+    redoBody: "내가 정한 규칙을 Claude와 다시 이야기하며 고치거나 더할 수 있어요.",
+    redoButton: "다시 다듬기",
+    // 채팅에 사용자 메시지로 보내는 문장
+    start: "harness-start skill로 이 폴더의 하네스를 제 일에 맞게 설정해 주세요. 저는 AI 도구에 익숙하지 않아요.",
+    busy: "지금 일하는 중이라, 끝난 뒤에 시작할 수 있어요.",
+    mineTitle: "내가 정한 규칙",
+    mineNote: "인터뷰로 만든 이 폴더만의 규칙이에요.",
+    synced: (n: number) => `규칙을 하네스에 반영했어요 (내 규칙 ${n}개)`,
+    syncFailed: (why: string) => `규칙을 하네스에 반영하지 못했어요${why ? ` — ${why}` : ""}`,
+  },
   undo: {
     button: "이번 답 되돌리기",
     working: "되돌리는 중…",

@@ -82,6 +82,7 @@ function TurnRows({ t, folder, latest, onUndo }: { t: Turn; folder: string | nul
           <span className="cell-entry">
             <span className="closing-text">{closing}</span>
             {t.error && <span className="closing-error">{t.error}</span>}
+            {t.rulesNote && <span className={t.rulesNote.ok ? "closing-note" : "closing-error"}>{t.rulesNote.text}</span>}
           </span>
           <span className="cell-changes closing-files">
             {ko.ledger.changedFiles(files.length)}

@@ -181,6 +181,7 @@ h1, h2, h3, p { margin: 0; }
 .row-closing > * { padding-top: 14px; }
 .row-closing .cell-time { color: var(--red); font-weight: 600; }
 .closing-text { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.closing-note { display: block; font-size: 13.5px; margin-top: 2px; }
 .closing-error { display: block; font-size: 13.5px; color: var(--red); margin-top: 2px; }
 .closing-files { color: var(--ink) !important; font-weight: 600; }
 .is-bad .closing-text { color: var(--red); }
@@ -299,6 +300,7 @@ h1, h2, h3, p { margin: 0; }
 .level-A .level-mark { color: var(--ink); background: oklch(26% 0.03 255 / 0.06); }
 .level-B .level-mark { color: oklch(40% 0.09 152); }
 .level-C .level-mark { color: var(--ink-soft); border-style: dashed; }
+.level-mine .level-mark { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .level-head h4 { margin: 0; font-size: 15px; font-weight: 700; }
 .level-head p { font-size: 13px; color: var(--ink-soft); }
 .rule-list { grid-column: 2; list-style: none; margin: 0 0 10px; padding: 0; border-top: 1px solid var(--rule); }

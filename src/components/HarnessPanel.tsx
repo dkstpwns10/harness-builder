@@ -7,10 +7,13 @@ interface Props {
   rules: RulesView | null;
   onInstall: (dev: boolean) => Promise<void>;
   onTrust: () => Promise<void>;
+  /** 인터뷰를 시작할 수 없는 이유 (없으면 null) */
+  interviewBlocked: string | null;
+  onInterview: () => void;
 }
 
 /** 하네스 면: 설치 → 신뢰 등록 동의 → 적용 중인 규칙을 강제 수준별로 */
-export function HarnessPanel({ status, rules, onInstall, onTrust }: Props) {
+export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlocked, onInterview }: Props) {
   const [dev, setDev] = useState(false);
   const [busy, setBusy] = useState<"install" | "trust" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +65,10 @@ export function HarnessPanel({ status, rules, onInstall, onTrust }: Props) {
 
   const { claude, codex } = status.trust;
   const missing = [!claude && "Claude Code", !codex && "Codex"].filter(Boolean).join("·");
-  const groups = (["A", "B", "C"] as const).map((lv) => ({ lv, items: rules?.items.filter((r) => r.level === lv) ?? [] }));
+  const isMine = (r: { source: string }) => r.source.startsWith("project ·");
+  const mine = rules?.items.filter(isMine) ?? [];
+  const groups = (["A", "B", "C"] as const).map((lv) => ({ lv, items: rules?.items.filter((r) => r.level === lv && !isMine(r)) ?? [] }));
+  const iv = ko.interview;
 
   return (
     <div className="panel">
@@ -87,10 +93,39 @@ export function HarnessPanel({ status, rules, onInstall, onTrust }: Props) {
         </p>
       )}
 
+      <section className="sheet sheet-interview" aria-labelledby="iv-h">
+        <h3 id="iv-h">{mine.length ? iv.redoTitle : iv.startTitle}</h3>
+        <p className="sheet-body">{mine.length ? iv.redoBody : iv.startBody}</p>
+        {interviewBlocked && <p className="sheet-files">{interviewBlocked}</p>}
+        <div className="sheet-actions">
+          <button className={mine.length ? "ghost-btn" : "primary-btn"} onClick={onInterview} disabled={!!interviewBlocked || busy !== null}>
+            {mine.length ? iv.redoButton : iv.startButton}
+          </button>
+        </div>
+      </section>
+
       <div className="rules-head">
         <h3>{h.rulesTitle}</h3>
         {rules && <span className="rules-packs">{h.packs(rules.packs)}</span>}
       </div>
+      {mine.length > 0 && (
+        <section className="level level-mine" aria-labelledby="lv-mine">
+          <header className="level-head">
+            <span className="level-mark" aria-hidden>나</span>
+            <h4 id="lv-mine">{iv.mineTitle}</h4>
+            <p>{iv.mineNote}</p>
+          </header>
+          <ul className="rule-list">
+            {mine.map((r) => (
+              <li key={r.source + r.title} className="rule-row">
+                <span className="rule-title">{r.title}</span>
+                {r.detail && <span className="rule-detail">{r.detail}</span>}
+                <span className="rule-source">{r.source.replace("project · ", "")}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {groups.map(({ lv, items }) =>
         items.length === 0 ? null : (
           <section key={lv} className={`level level-${lv}`} aria-labelledby={`lv-${lv}`}>

@@ -1,4 +1,5 @@
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
+import { ko } from "../i18n/ko";
 import type { Change, CliStatus, FolderInfo, HarnessStatus, RulesView, TurnEvent, UiEvent } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -33,6 +34,7 @@ export const harnessStatus = (dir: string) => call<HarnessStatus>("harness_statu
 export const harnessInstall = (dir: string, dev: boolean) => call<string>("harness_install", { dir, dev }, () => mock.install(dev));
 export const harnessTrust = (dir: string) => call<string>("harness_trust", { dir }, () => mock.trust());
 export const harnessRules = (dir: string) => call<RulesView>("harness_rules", { dir }, () => mock.rules());
+export const harnessGenerate = (dir: string) => call<string>("harness_generate", { dir }, () => mock.generate());
 export const turnChanges = (dir: string, since: number) => call<Change[]>("turn_changes", { dir, since }, () => mock.changes());
 export const undoTurn = (dir: string, since: number) => call<string>("undo_turn", { dir, since }, () => mock.undo());
 
@@ -71,6 +73,8 @@ const mock = {
     ];
   },
   installed: params.get("state") !== "noharness",
+  hasRules: params.get("state") !== "norules",
+  interviewTurn: false,
   trusted: false,
   async inspect(dir: string): Promise<FolderInfo> {
     return { exists: true, name: dir.split("/").pop() || dir, harness: this.installed, harnessVersion: this.installed ? "0.3.0" : null };
@@ -99,11 +103,17 @@ const mock = {
         { level: "C", title: "Triage 먼저", detail: "작업을 받으면 등급(LIGHT / STANDARD / FULL)을 판정하고, 첫 응답에 한 줄을 쓴다", source: "core · r10-triage" },
         { level: "C", title: "결정은 사용자 몫", detail: "요구사항, trade-off, 정책, 최종 승인을 AI가 임의로 확정하지 않는다", source: "core · r20-decisions" },
         { level: "C", title: "완료는 근거로 판정", detail: "\"완료했습니다\"는 근거가 아니다", source: "core · r40-done" },
-        { level: "C", title: "등장인물 이름은 설정집을 따른다", detail: "이 파일들을 다룰 때: 원고/**", source: "project · names" },
+        ...(this.hasRules ? [{ level: "C" as const, title: "등장인물 이름은 설정집을 따른다", detail: "이 파일들을 다룰 때: 원고/**", source: "project · names" }] : []),
       ],
     };
   },
+  async generate() {
+    await wait(500);
+    this.hasRules = true;
+    return "HARNESS GENERATE: 반영했습니다.";
+  },
   async changes(): Promise<Change[]> {
+    if (this.interviewTurn) return [{ path: ".harness/project/rules/names.md", change: "created" }];
     return [{ path: "원고/1화.md", change: "modified" }];
   },
   async undo() {
@@ -116,7 +126,8 @@ const mock = {
   emit(turnId: string, event: UiEvent, at: number) {
     this.timers.push(window.setTimeout(() => this.listeners.forEach((l) => l({ turnId, event })), at));
   },
-  async send(turnId: string, _prompt: string): Promise<number> {
+  async send(turnId: string, prompt: string): Promise<number> {
+    this.interviewTurn = prompt.startsWith(ko.interview.start);
     const m1 = "msg_mock_1";
     const m2 = "msg_mock_2";
     this.emit(turnId, { kind: "session", sessionId: "mock-session", model: "mock" }, 300);

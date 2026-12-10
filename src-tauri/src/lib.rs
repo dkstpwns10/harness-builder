@@ -171,6 +171,13 @@ async fn harness_trust(dir: String) -> Result<String, String> {
     if ok { Ok(out) } else { Err(out) }
 }
 
+/// 프로젝트 규칙이 바뀐 뒤 하네스 생성물(CLAUDE.md·AGENTS.md 등)에 반영한다.
+#[tauri::command]
+async fn harness_generate(dir: String) -> Result<String, String> {
+    let (ok, out) = harness::run(Path::new(&dir), &["generate"]).await?;
+    if ok { Ok(out) } else { Err(out) }
+}
+
 #[tauri::command]
 fn harness_rules(dir: String) -> harness::RulesView {
     harness::rules(Path::new(&dir))
@@ -197,11 +204,13 @@ struct SmokeConfig {
     prompt: String,
     /// "core" 또는 "dev"면 보내기 전에 앱의 설치 버튼과 같은 경로로 하네스를 설치하고, 끝난 뒤 '이번 답 되돌리기'까지 한다
     install: Option<String>,
+    /// HB_SMOKE_INTERVIEW=1 이면 설치 뒤 인터뷰 문장 + prompt(답변 묶음)를 보내고 반영 결과를 보고한다
+    interview: bool,
 }
 
 #[tauri::command]
 fn smoke_config() -> Option<SmokeConfig> {
-    Some(SmokeConfig { dir: std::env::var("HB_SMOKE_DIR").ok()?, prompt: std::env::var("HB_SMOKE_PROMPT").ok()?, install: std::env::var("HB_SMOKE_INSTALL").ok() })
+    Some(SmokeConfig { dir: std::env::var("HB_SMOKE_DIR").ok()?, prompt: std::env::var("HB_SMOKE_PROMPT").ok()?, install: std::env::var("HB_SMOKE_INSTALL").ok(), interview: std::env::var("HB_SMOKE_INTERVIEW").is_ok_and(|v| v == "1") })
 }
 
 #[tauri::command]
@@ -224,7 +233,7 @@ pub fn run() {
         .manage(TurnControl::default())
         .invoke_handler(tauri::generate_handler![
             detect_clis, inspect_folder, send_message, stop_turn, smoke_config, smoke_report,
-            harness_status, harness_install, harness_trust, harness_rules, turn_changes, undo_turn
+            harness_status, harness_install, harness_trust, harness_rules, harness_generate, turn_changes, undo_turn
         ])
         .run(tauri::generate_context!())
         .expect("하네스 빌더를 시작하지 못했습니다");

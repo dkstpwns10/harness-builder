@@ -116,6 +116,13 @@ fn title_of(body: &str) -> (String, String) {
             return (title, rest);
         }
     }
+    // "# 제목" 형식 (인터뷰로 만든 규칙에 흔하다): 제목 다음 첫 내용 줄을 설명으로
+    if b.starts_with('#') {
+        let mut lines = b.lines();
+        let title = lines.next().unwrap_or("").trim_start_matches('#').trim().to_string();
+        let rest = lines.map(|l| l.trim().trim_start_matches(['-', '*', ' '])).find(|l| !l.is_empty()).unwrap_or("");
+        return (title, rest.to_string());
+    }
     (b.lines().next().unwrap_or("").chars().take(60).collect(), String::new())
 }
 
@@ -185,4 +192,17 @@ pub fn rules(dir: &Path) -> RulesView {
         }
     }
     RulesView { packs, items }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::title_of;
+
+    #[test]
+    fn title_from_bold_or_heading() {
+        assert_eq!(title_of("**되돌리기**: 원본을 보관한다.").0, "되돌리기");
+        let (t, d) = title_of("# 기존 회차는 허락 없이 고치지 않는다\n\n- 작가가 허락하기 전에는 수정하지 않는다.\n- 둘째");
+        assert_eq!(t, "기존 회차는 허락 없이 고치지 않는다");
+        assert_eq!(d, "작가가 허락하기 전에는 수정하지 않는다.");
+    }
 }

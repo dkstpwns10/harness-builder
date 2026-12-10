@@ -3,7 +3,7 @@ import { HarnessPanel } from "./components/HarnessPanel";
 import { Ledger } from "./components/Ledger";
 import { Sidebar } from "./components/Sidebar";
 import { ko } from "./i18n/ko";
-import { detectClis, harnessInstall, harnessRules, harnessStatus, harnessTrust, inspectFolder, onTurnEvent, pickFolder, sendMessage, stopTurn, turnChanges, undoTurn } from "./lib/bridge";
+import { detectClis, harnessGenerate, harnessInstall, harnessRules, harnessStatus, harnessTrust, inspectFolder, onTurnEvent, pickFolder, sendMessage, stopTurn, turnChanges, undoTurn } from "./lib/bridge";
 import { smokeConfig, smokeWatch } from "./lib/smoke";
 import { applyEvent } from "./lib/turns";
 import type { CliStatus, FolderInfo, HarnessStatus, RulesView, Turn } from "./lib/types";
@@ -28,6 +28,10 @@ export default function App() {
   const [hRules, setHRules] = useState<RulesView | null>(null);
   const folderRef = useRef<string | null>(folder);
   folderRef.current = folder;
+  const turnsRef = useRef<Turn[]>([]);
+  turnsRef.current = turns;
+  // 마지막 규칙 반영 작업 (자동 점검이 끝까지 기다린다)
+  const ruleSync = useRef<Promise<{ ok: boolean; rules: number; text: string }> | null>(null);
   const session = useRef<string | null>(null);
   const active = useRef<string | null>(null);
 
@@ -60,17 +64,32 @@ export default function App() {
       setTurns((ts) => ts.map((t) => (t.id === id ? applyEvent(t, event) : t)));
       // 턴이 끝나면 하네스로 턴 전후를 비교한다 (어떤 방법으로 바뀐 파일이든)
       if (event.kind === "done" || event.kind === "error") {
-        setTurns((ts) => {
-          const t = ts.find((x) => x.id === id);
-          const dir = folderRef.current;
-          if (t?.since && dir) {
-            turnChanges(dir, t.since).then(
-              (changes) => setTurns((cur) => cur.map((x) => (x.id === t.id ? { ...x, changes } : x))),
-              () => {},
-            );
-          }
-          return ts;
-        });
+        const t = turnsRef.current.find((x) => x.id === id);
+        const dir = folderRef.current;
+        if (t?.since && dir) {
+          const sync = turnChanges(dir, t.since)
+            .then(async (changes) => {
+              setTurns((cur) => cur.map((x) => (x.id === t.id ? { ...x, changes } : x)));
+              // 이 답에서 프로젝트 규칙이 바뀌었으면 하네스에 반영하고 규칙 화면을 새로 읽는다
+              if (!changes.some((c) => c.path.replace(/\\/g, "/").replace(/^\.\//, "").startsWith(".harness/project/"))) return null;
+              let ok = true;
+              let text = "";
+              try {
+                await harnessGenerate(dir);
+              } catch (e) {
+                ok = false;
+                text = String(e).trim().split("\n").filter(Boolean).pop() ?? "";
+              }
+              const view = await harnessRules(dir).catch(() => null);
+              if (view) setHRules(view);
+              const rules = view?.items.filter((r) => r.source.startsWith("project ·")).length ?? 0;
+              const note = { ok, text: ok ? ko.interview.synced(rules) : ko.interview.syncFailed(text) };
+              setTurns((cur) => cur.map((x) => (x.id === t.id ? { ...x, rulesNote: note } : x)));
+              return { ok, rules, text: note.text };
+            })
+            .catch(() => null);
+          ruleSync.current = sync.then((r) => r ?? { ok: false, rules: 0, text: "" });
+        }
       }
     });
     return () => {
@@ -101,6 +120,12 @@ export default function App() {
       const after = async () => {
         if (!c.install) return {};
         await new Promise((r) => setTimeout(r, 1500));
+        if (c.interview) {
+          // 인터뷰 점검: 규칙 반영 결과를 보고한다 (되돌리지 않는다 — 만든 규칙이 남아 있어야 한다)
+          const r = await ruleSync.current;
+          const changes = Array.from(document.querySelectorAll(".change")).map((e) => e.textContent);
+          return { changes, rulesCount: r?.rules ?? 0, generateOk: r?.ok ?? null, rulesNote: r?.text ?? null };
+        }
         const changes = Array.from(document.querySelectorAll(".change")).map((e) => e.textContent);
         const btn = document.querySelector<HTMLButtonElement>(".undo-btn");
         btn?.click();
@@ -108,7 +133,8 @@ export default function App() {
         return { changes, undoButton: !!btn, undone: document.querySelector(".undone")?.textContent ?? null };
       };
       onTurnEvent(smokeWatch(Date.now(), clis, after));
-      send(c.prompt);
+      setTab("ledger"); // 규칙 만들기 버튼과 같은 경로: 장부 화면에서 답을 본다
+      send(c.interview ? `${ko.interview.start}\n\n${c.prompt}` : c.prompt);
     })();
   });
 
@@ -160,6 +186,11 @@ export default function App() {
           <HarnessPanel
             status={hStatus}
             rules={hRules}
+            interviewBlocked={blocked ?? (turns.some((t) => t.status === "running") ? ko.interview.busy : null)}
+            onInterview={() => {
+              setTab("ledger");
+              send(ko.interview.start);
+            }}
             onInstall={async (dev) => {
               if (!folder) return;
               await harnessInstall(folder, dev);

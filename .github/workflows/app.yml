@@ -1,5 +1,5 @@
 # 하네스 빌더 3개 OS 빌드. harness sidecar는 HARNESS_REF(커밋)에 고정한 harnessTemplate에서 빌드한다.
-# 태그(v*)를 push하면 설치 파일을 초안 Release에 올린다 (서명 없음 — 지인 베타용).
+# 태그(v*)를 push하면 각 OS가 설치 파일을 초안 Release에 올린다 (서명 없음 — 지인 베타용).
 name: app
 
 on:
@@ -19,6 +19,8 @@ jobs:
           - os: windows-latest
           - os: macos-latest
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
     defaults:
       run:
         shell: bash
@@ -54,29 +56,15 @@ jobs:
           sh .harness/selftest
       - name: 앱 빌드
         run: npx tauri build
-      - uses: actions/upload-artifact@v4
+      # Actions 저장소 용량을 쓰지 않도록, 태그일 때만 각 OS가 초안 Release에 직접 올린다
+      - name: 초안 Release에 올리기 (태그)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
-          name: harness-builder-${{ runner.os }}
-          path: |
+          draft: true
+          files: |
             src-tauri/target/release/bundle/**/*.deb
             src-tauri/target/release/bundle/**/*.AppImage
             src-tauri/target/release/bundle/**/*.msi
-            src-tauri/target/release/bundle/**/*.exe
+            src-tauri/target/release/bundle/**/*-setup.exe
             src-tauri/target/release/bundle/**/*.dmg
-          if-no-files-found: warn
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-      - run: find dist -type f | sort
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          files: dist/**/*

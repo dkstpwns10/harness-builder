@@ -220,7 +220,7 @@ expect_out "메인 세션이 거의 찼다" "context full: 정리·새 세션 �
 refute_out "메인 세션이 무겁다" "context full: heavy 규칙과 겹치지 않음"
 printf '{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":150000},"model_context_window":258400}}}\n{"type":"event_msg","payload":{"type":"token_count","info":null}}\n' > "$TMP/t4.jsonl"; ctx "$TMP/t4.jsonl"
 expect_out "context 약 58% (150k / 258k" "context: Codex 기록 (창 크기는 기록 값)"
-cp .harness/harness.toml "$TMP/ctx.bak"; sed -i 's/^window = .*/window = 200000/' .harness/harness.toml; cl false 0 120000 > "$TMP/t5.jsonl"; ctx "$TMP/t5.jsonl"
+cp .harness/harness.toml "$TMP/ctx.bak"; sed 's/^window = .*/window = 200000/' "$TMP/ctx.bak" > .harness/harness.toml; cl false 0 120000 > "$TMP/t5.jsonl"; ctx "$TMP/t5.jsonl"
 expect_out "context 약 60% (120k / 200k" "context: window 설정으로 200k 모델"; cp "$TMP/ctx.bak" .harness/harness.toml
 ctx "$TMP/없음.jsonl"; [ ! -s "$TMP/out" ] && ok || bad "context: 기록이 없으면 조용히"
 CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh </dev/null > "$TMP/out" 2>&1
@@ -295,7 +295,11 @@ if [ -x "$H" ] && [ -f .harness/harness.toml ]; then
   printf -- '---\r\nload: paths\r\npaths: ["docs/**"]\r\nkind: rule\r\n---\r\nCRLF 규칙 본문.\r\n' > .harness/project/rules/crlf.md
   "$H" generate >/dev/null
   grep -q 'crlf](.harness/project/rules/crlf.md)' AGENTS.md && ! grep -q 'load: paths' AGENTS.md && ok || bad "generate: Windows 줄 끝(CRLF) 규칙도 설정 부분을 읽음"
-  rm -f .harness/project/rules/crlf.md
+  rm -f .harness/project/rules/crlf.md; "$H" generate >/dev/null
+  # Windows 체크아웃(CRLF)의 생성물도 원본과 같다고 본다
+  cp AGENTS.md "$TMP/agents.lf"; sed 's/$/\r/' "$TMP/agents.lf" > AGENTS.md
+  expect_rc 0 "generate --check: 줄 끝(CRLF)만 다른 생성물은 같음" "$H" generate --check
+  cp "$TMP/agents.lf" AGENTS.md
   printf '# Current Task\n- Task: t\n- Triage / Workflow: FULL / feature\n' > .harness/state/current.md
   CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh </dev/null > "$TMP/out" 2>&1
   expect_out "FULL 작업은 설계 승인 전에" "session-start when: 조건이 맞으면 주입"

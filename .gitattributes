@@ -1,0 +1,5 @@
+# 하네스 파일 지문은 LF 기준 — Windows 체크아웃에서도 LF 유지
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary

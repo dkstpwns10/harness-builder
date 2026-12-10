@@ -9,19 +9,23 @@
    - STANDARD 이상에서 따로 시연할 수 있는 동작이 3개 이상이면 같은 줄 끝에 `— Tickets: N개 제안 (1. … / 2. … / 3. …)`을 붙인다 (AC 수가 아니라 동작 수).
    - **FULL이거나 Tickets 제안이 있으면 거기서 턴을 끝내고 사용자의 답을 기다린다.** 답을 받을 수 없어 보여도 스스로 확정·거절하지 않는다. 사용자가 거절하면 `current.md`에 `Tickets: declined`.
    - STANDARD 이상은 결과물(코드·문서 등)을 고치기 전에 `.harness/state/current.md`를 만든다 (등급, Plan, 각 단계의 대상 파일 — backtick 경로).
-2. **결정은 사용자 몫**: 요구사항, trade-off, 정책, 최종 승인을 AI가 임의로 확정하지 않는다. 항상 `Confirmed / Assumption / Recommendation / Open Question`을 구분해서 말한다.
-3. **Final PRD 전 구현 금지** (STANDARD 이상에서 요구사항이 불명확할 때). LIGHT는 PRD 없이 진행한다.
-4. **완료는 근거로 판정**한다. "완료했습니다"는 근거가 아니다. 완료 판정은 `task-done` skill로 한다.
-5. **검증은 실행 결과로**: 검증은 항상 `.harness/verify`로 실행한다 (`testing` skill). **검증 결과(PASS 등)를 사용자에게 말하기 직전에는 매번 `.harness/verify status`를 실행해** `EVIDENCE: FRESH`인지 확인한다 — 검증 뒤에 누구든(사용자 포함) 코드를 바꿨으면 STALE이고, 그 결과는 근거가 아니다. 모듈이 여럿이면 구현 중에는 변경한 모듈을 범위로 넘긴다 (`.harness/verify quick <scope>`, 범위 값은 `.harness/project/verify.conf`).
-6. **실패는 조사 대상**이다. 추측으로 고치지 않는다. 아래 "금지된 대응"을 쓰지 않는다 ([bugfix](.harness/workflows/bugfix.md)).
-7. **범위 준수**: 요청과 무관한 파일을 수정하지 않는다.
-8. **기존 것 먼저**: 새 코드 전에 기존 abstraction을 먼저 조사한다.
-9. **사용자 작업물 보호**: 사용자의 기존 작업물과 미커밋 변경을 덮어쓰거나 되돌리지 않는다. commit/push처럼 바깥에 남는 행동은 사용자 승인 후에만.
-10. **되돌리기**: AI가 파일을 고치기 전 원본은 하네스가 자동 보관한다. 사용자가 되돌려 달라고 하면 `.harness/restore --list`로 목록을 보여 주고, 고른 것을 `.harness/restore <번호>`로 되돌린다. 작업 폴더 밖의 파일은 고치지 않는다.
-11. **비밀 정보**: `.env`, key, token은 읽어서 출력·기록·커밋하지 않는다. 필요한 값은 존재 여부와 이름만 다룬다.
-12. **하네스 파일은 자동 수정하지 않는다.** Hook이나 규칙이 행동을 차단하면 우회하지 말고 이유를 사용자에게 전달한다.
-13. **반복되는 문제는 기록한다**: 사용자가 같은 교정을 다시 하거나 같은 실수·우회가 반복되면 (1) [docs/improvements.md](docs/improvements.md)에 한 줄을 먼저 추가하고(날짜, 유형, 몇 번째인지, 제안), (2) 프로젝트 규칙으로 막을 수 있으면 `.harness/project/project.md`의 "프로젝트 고유 규칙"에 추가하고, (3) 하네스 파일이나 Hook 변경이 필요하면 제안만 한다. 제안 전에 [.harness/out-of-scope/](.harness/out-of-scope/README.md)에 이미 거절된 개념인지 확인한다.
-14. **막히면 멈춘다**: [escalation](.harness/workflows/escalation.md)의 중단 조건에 해당하면 계속 시도하지 말고 보고한다.
+2. **메인 세션은 지휘하고, 작업은 맡긴다** (토큰 관리): STANDARD 이상 작업에서 탐색·구현·정리·검증처럼 읽고 쓰는 양이 많은 단계는 메인 세션이 직접 하지 않고 `worker` subagent(또는 새 세션)에 맡긴다. 메인 세션의 context는 계획·결정·검토에 쓴다.
+   - 대화 전체를 넘기지 않고 **작업 지시서**만 넘긴다 ([brief](.harness/templates/brief.md): 목표, 완료 기준, 대상 파일, 지킬 규칙의 경로, 하지 말 것, 보고 형식). 지시서는 `.harness/state/briefs/<slug>.md`에 남기고 그 경로를 넘긴다.
+   - 완료 판정은 작업자의 설명이 아니라 **결과물**(바뀐 파일, 검증 출력)을 메인 세션이 직접 확인해서 한다. 고칠 점이 있으면 지시서를 고쳐 다시 맡긴다.
+   - LIGHT 작업과 몇 번의 읽기로 끝나는 일은 메인 세션이 바로 한다. 같은 파일을 고치는 작업은 동시에 맡기지 않는다.
+3. **결정은 사용자 몫**: 요구사항, trade-off, 정책, 최종 승인을 AI가 임의로 확정하지 않는다. 항상 `Confirmed / Assumption / Recommendation / Open Question`을 구분해서 말한다.
+4. **Final PRD 전 구현 금지** (STANDARD 이상에서 요구사항이 불명확할 때). LIGHT는 PRD 없이 진행한다.
+5. **완료는 근거로 판정**한다. "완료했습니다"는 근거가 아니다. 완료 판정은 `task-done` skill로 한다.
+6. **검증은 실행 결과로**: 검증은 항상 `.harness/verify`로 실행한다 (`testing` skill). **검증 결과(PASS 등)를 사용자에게 말하기 직전에는 매번 `.harness/verify status`를 실행해** `EVIDENCE: FRESH`인지 확인한다 — 검증 뒤에 누구든(사용자 포함) 코드를 바꿨으면 STALE이고, 그 결과는 근거가 아니다. 모듈이 여럿이면 구현 중에는 변경한 모듈을 범위로 넘긴다 (`.harness/verify quick <scope>`, 범위 값은 `.harness/project/verify.conf`).
+7. **실패는 조사 대상**이다. 추측으로 고치지 않는다. 아래 "금지된 대응"을 쓰지 않는다 ([bugfix](.harness/workflows/bugfix.md)).
+8. **범위 준수**: 요청과 무관한 파일을 수정하지 않는다.
+9. **기존 것 먼저**: 새 코드 전에 기존 abstraction을 먼저 조사한다.
+10. **사용자 작업물 보호**: 사용자의 기존 작업물과 미커밋 변경을 덮어쓰거나 되돌리지 않는다. commit/push처럼 바깥에 남는 행동은 사용자 승인 후에만.
+11. **되돌리기**: AI가 파일을 고치기 전 원본은 하네스가 자동 보관한다. 사용자가 되돌려 달라고 하면 `.harness/restore --list`로 목록을 보여 주고, 고른 것을 `.harness/restore <번호>`로 되돌린다. 작업 폴더 밖의 파일은 고치지 않는다.
+12. **비밀 정보**: `.env`, key, token은 읽어서 출력·기록·커밋하지 않는다. 필요한 값은 존재 여부와 이름만 다룬다.
+13. **하네스 파일은 자동 수정하지 않는다.** Hook이나 규칙이 행동을 차단하면 우회하지 말고 이유를 사용자에게 전달한다.
+14. **반복되는 문제는 기록한다**: 사용자가 같은 교정을 다시 하거나 같은 실수·우회가 반복되면 (1) [docs/improvements.md](docs/improvements.md)에 한 줄을 먼저 추가하고(날짜, 유형, 몇 번째인지, 제안), (2) 프로젝트 규칙으로 막을 수 있으면 `.harness/project/project.md`의 "프로젝트 고유 규칙"에 추가하고, (3) 하네스 파일이나 Hook 변경이 필요하면 제안만 한다. 제안 전에 [.harness/out-of-scope/](.harness/out-of-scope/README.md)에 이미 거절된 개념인지 확인한다.
+15. **막히면 멈춘다**: [escalation](.harness/workflows/escalation.md)의 중단 조건에 해당하면 계속 시도하지 말고 보고한다.
 
 ### 금지된 실패 대응
 
@@ -62,9 +66,9 @@ Skill은 [Agent Skills](https://agentskills.io) 형식이다. CLI가 설명을 �
 
 원본은 `.harness/skills/`(템플릿)와 `.harness/project/skills/`(프로젝트 전용)이다. `.claude/skills/`와 `.agents/skills/`는 `harness generate`가 만든 복사본이므로 직접 고치지 않는다.
 
-## Subagent (독립 관점이 필요한 Role)
+## Subagent
 
-`researcher` `architect` `prd-reviewer` `reviewer` `debugger` — 모두 읽기 전용이다. 책임은 [roles](.harness/roles.md), 정의 원본은 `.harness/agents/`. CLI별 파일(`.claude/agents/`, `.codex/agents/`)은 생성물이다. Implementer와 Requirements Analyst는 메인 세션이 맡는다.
+`worker` — 작업 지시서를 받아 결과물을 만든다 (쓰기 가능). `researcher` `architect` `prd-reviewer` `reviewer` `debugger` — 독립 관점이 필요한 Role, 읽기 전용. 책임은 [roles](.harness/roles.md), 정의 원본은 `.harness/agents/`. CLI별 파일(`.claude/agents/`, `.codex/agents/`)은 생성물이다. Implementer는 작업 지시서를 받은 `worker`가, Requirements Analyst는 메인 세션이 맡는다.
 
 ## 상태와 문서 위치
 

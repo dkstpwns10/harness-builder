@@ -518,8 +518,11 @@ if command -v python3 >/dev/null 2>&1; then
   fi
 fi
 for a in .claude/agents/*.md; do
+  [ "$(basename "$a")" = worker.md ] && continue   # 작업자만 쓰기 가능 (0.3.0, 지휘 규칙)
   grep -q '^name: ' "$a" && grep -q '^tools: ' "$a" && ! grep '^tools:' "$a" | grep -Eq 'Edit|Write' && ok || bad "agent가 읽기 전용이 아님: $a"
 done
+grep -q '^tools: .*Edit' .claude/agents/worker.md && grep -q 'sandbox_mode = "workspace-write"' .codex/agents/worker.toml && ok || bad "worker: 쓰기 가능 (Claude Edit, Codex workspace-write)"
+grep -q '메인 세션은 지휘하고, 작업은 맡긴다' AGENTS.md && ok || bad "AGENTS.md: 지휘 규칙"
 
 # ---------- 바이너리가 없을 때 (0.3.0) ----------
 if [ -d .harness/bin ]; then

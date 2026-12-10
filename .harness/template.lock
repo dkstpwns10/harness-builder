@@ -5,6 +5,7 @@
 742881066	.harness/agents/prd-reviewer.md
 3755760642	.harness/agents/researcher.md
 364861807	.harness/agents/reviewer.md
+4123588429	.harness/agents/worker.md
 2647385719	.harness/harness.toml
 2866003540	.harness/hooks/guard-bash.sh
 56176829	.harness/hooks/guard-paths.sh
@@ -17,7 +18,7 @@
 1331571456	.harness/out-of-scope/README.md
 4252477606	.harness/out-of-scope/event-and-cost-logging.md
 2920942154	.harness/out-of-scope/file-boundary-subagents.md
-128455836	.harness/out-of-scope/orchestration-runtime.md
+2060937847	.harness/out-of-scope/orchestration-runtime.md
 778309107	.harness/out-of-scope/parallel-worktree-automation.md
 2219051896	.harness/out-of-scope/scoring-rubric-and-feature-list.md
 2607626940	.harness/out-of-scope/state-db-and-learning-memory.md
@@ -25,13 +26,14 @@
 1350898651	.harness/out-of-scope/team-and-permission-systems.md
 1906330914	.harness/out-of-scope/tech-skill-catalog.md
 695520477	.harness/restore
-2083407136	.harness/roles.md
-3484140489	.harness/rules/core/c10-claude.md
+4293354065	.harness/roles.md
+3906610439	.harness/rules/core/c10-claude.md
 908018637	.harness/rules/core/i00-intro.md
 3660507899	.harness/rules/core/m10-map.md
 3734494477	.harness/rules/core/m30-map.md
 1051719098	.harness/rules/core/m50-map.md
 1836600565	.harness/rules/core/r10-triage.md
+520888903	.harness/rules/core/r12-orchestrate.md
 2296503262	.harness/rules/core/r20-decisions.md
 622505507	.harness/rules/core/r40-done.md
 1969639893	.harness/rules/core/r60-scope.md
@@ -43,7 +45,7 @@
 3284981882	.harness/rules/core/r99-stop.md
 1844504331	.harness/rules/core/s40-state.md
 1130873578	.harness/rules/core/s50-vocab.md
-1494109505	.harness/rules/dev/a10-agents-note.md
+965695900	.harness/rules/dev/a10-agents-note.md
 916700155	.harness/rules/dev/c20-claude.md
 2149843122	.harness/rules/dev/m20-map.md
 3888519307	.harness/rules/dev/m40-map.md
@@ -53,7 +55,7 @@
 3390034787	.harness/rules/dev/r61-reuse.md
 3272326583	.harness/rules/dev/s10-forbidden.md
 124400276	.harness/rules/dev/s41-state.md
-252230063	.harness/selftest
+2167550453	.harness/selftest
 3815614609	.harness/skills/bugfix/SKILL.md
 4087484870	.harness/skills/coding/SKILL.md
 3082954225	.harness/skills/feature/SKILL.md
@@ -74,6 +76,7 @@
 1257529992	.harness/skills/task-resume/SKILL.md
 2655025164	.harness/skills/testing/SKILL.md
 2982133454	.harness/sync
+3614463699	.harness/templates/brief.md
 4145417435	.harness/templates/current.md
 153678230	.harness/templates/handoff.md
 3405029625	.harness/templates/hitl-loop.sh

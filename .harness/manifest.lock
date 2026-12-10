@@ -76,7 +76,7 @@
 3390034787	.harness/rules/dev/r61-reuse.md
 3272326583	.harness/rules/dev/s10-forbidden.md
 124400276	.harness/rules/dev/s41-state.md
-1494244273	.harness/selftest
+1441294606	.harness/selftest
 3815614609	.harness/skills/bugfix/SKILL.md
 4087484870	.harness/skills/coding/SKILL.md
 3082954225	.harness/skills/feature/SKILL.md
@@ -96,7 +96,7 @@
 1257529992	.harness/skills/task-resume/SKILL.md
 2655025164	.harness/skills/testing/SKILL.md
 2982133454	.harness/sync
-1221669381	.harness/template.lock
+176694530	.harness/template.lock
 3614463699	.harness/templates/brief.md
 4145417435	.harness/templates/current.md
 153678230	.harness/templates/handoff.md

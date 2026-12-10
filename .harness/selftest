@@ -5,6 +5,8 @@
 
 SRC=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 TMP=$(mktemp -d) || exit 1
+# Windows(Git Bash): 셸과 네이티브 harness.exe가 같은 경로를 보도록 C:/... 형태로 쓴다 (MSYS는 /tmp/... 를 exe가 모르는 형태로 넘긴다)
+case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) IS_WIN=1; TMP=$(cygpath -m "$TMP") ;; *) IS_WIN=0 ;; esac
 trap 'rm -rf "$TMP"' EXIT
 W="$TMP/my project"                      # 공백이 든 경로에서도 동작해야 한다
 mkdir -p "$W"
@@ -123,9 +125,12 @@ allowed "npm run test -- --env=jsdom"
 allowed "cat docs/production-db-guide.md"
 
 # ---------- guard-paths ----------
-gp() { printf '%s' "$1" | CLAUDE_PROJECT_DIR=/p HARNESS_UNLOCK="$2" sh .harness/hooks/guard-paths.sh >/dev/null 2>&1; echo $?; }
+P=/p; SCR=/tmp   # 가짜 작업 폴더와 임시 폴더 (Windows는 실제로 해석되는 경로를 쓴다)
+# Windows: 가짜 작업 폴더가 시스템 임시 폴더 안이면 "폴더 밖" 대상이 임시 폴더 예외로 허용된다 → 저장소 아래(임시 폴더 밖)에 만들고 끝나면 지운다
+[ "$IS_WIN" = 1 ] && { PW="$(cygpath -m "$SRC")/.harness/state/selftest-$$"; mkdir -p "$PW/p" && P="$PW/p"; SCR=$(cygpath -m /tmp); trap 'rm -rf "$TMP" "$PW"' EXIT; }
+gp() { printf '%s' "$1" | CLAUDE_PROJECT_DIR="$P" HARNESS_UNLOCK="$2" sh .harness/hooks/guard-paths.sh >/dev/null 2>&1; echo $?; }
 pe() { [ "$(gp "$2" "$3")" = "$1" ] && ok || bad "guard-paths: want $1: $2 (unlock='$3')"; }
-ed() { printf '{"tool_name":"Edit","tool_input":{"file_path":"/p/%s"}}' "$1"; }
+ed() { printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/%s"}}' "$P" "$1"; }
 pe 0 "$(ed src/A.kt)"
 pe 0 "$(ed .env.example)"
 pe 0 "$(ed .harness/project/verify.conf)"
@@ -142,15 +147,15 @@ pe 2 "$(ed .claude/settings.json)"
 pe 2 "$(ed .agents/skills/x/SKILL.md)"
 pe 0 "$(ed AGENTS.md)" 1
 pe 2 "$(ed .env)" 1
-pe 2 '{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"/p/.harness/x.ipynb"}}'
+pe 2 '{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"'"$P"'/.harness/x.ipynb"}}'
 pe 0 '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Update File: src/A.kt\n@@\n-a\n+b\n*** End Patch"}}'
 pe 2 '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Update File: src/A.kt\n@@\n*** Update File: AGENTS.md\n@@\n*** End Patch"}}'
 pe 2 '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: .env\n+X=1\n*** End Patch"}}'
 
 # ---------- 안전망 (0.3.0): 작업 폴더 밖 차단, 수정 전 원본 보관, 되돌리기 ----------
 pe 2 '{"tool_name":"Write","tool_input":{"file_path":"/etc/hosts"}}'
-pe 2 '{"tool_name":"Write","tool_input":{"file_path":"/p/../outside.txt"}}'
-pe 0 '{"tool_name":"Write","tool_input":{"file_path":"/tmp/harness-selftest-scratch.txt"}}'
+pe 2 '{"tool_name":"Write","tool_input":{"file_path":"'"$P"'/../outside.txt"}}'
+pe 0 '{"tool_name":"Write","tool_input":{"file_path":"'"$SCR"'/harness-selftest-scratch.txt"}}'
 pe 2 '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: ../escape.txt\n+x\n*** End Patch"}}'
 bk() { printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/%s"}}' "$W" "$1" | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/guard-paths.sh >/dev/null 2>&1; }
 rm -rf .harness/state/backup   # 앞의 guard-bash 시험도 셸 대상 보관을 남긴다
@@ -351,10 +356,11 @@ if [ -x "$H" ] && [ -f .harness/harness.toml ]; then
   # 폴더 신뢰 등록 (사용자 전역 설정 — 가짜 HOME에서)
   FH="$TMP/home"; mkdir -p "$FH"; printf '{"numStartups": 3, "projects": {}}\n' > "$FH/.claude.json"
   expect_rc 0 "trust" env HOME="$FH" CODEX_HOME= "$H" trust "$I"
-  ABS=$(cd "$I" && pwd -P)
+  ABS=$(cd "$I" && pwd -P); [ "$IS_WIN" = 1 ] && ABS=$(cygpath -wl "$ABS")   # Windows: 바이너리는 C:\... 형태로 등록한다
+  ABSE=$(printf '%s' "$ABS" | sed 's/\\/\\\\/g')   # TOML 키 안의 백슬래시는 두 배
   { ! command -v python3 >/dev/null 2>&1 || python3 -c "import json,sys;d=json.load(open(sys.argv[1]));assert d['projects'][sys.argv[2]]['hasTrustDialogAccepted'] is True and d['numStartups']==3" "$FH/.claude.json" "$ABS" 2>/dev/null; } && ok || bad "trust: ~/.claude.json 에 신뢰 등록, 다른 값 유지"
   env HOME="$FH" CODEX_HOME= "$H" trust "$I" >/dev/null
-  [ "$(grep -c "^\[projects.\"$ABS\"\]" "$FH/.codex/config.toml")" = 1 ] && grep -q '^trust_level = "trusted"' "$FH/.codex/config.toml" && ok || bad "trust: Codex config.toml 한 번만 등록"
+  [ "$(grep -cxF "[projects.\"$ABSE\"]" "$FH/.codex/config.toml")" = 1 ] && grep -q '^trust_level = "trusted"' "$FH/.codex/config.toml" && ok || bad "trust: Codex config.toml 한 번만 등록"
   [ -f "$FH/.claude.json.harness-bak" ] && ok || bad "trust: 바꾸기 전 ~/.claude.json 보관"
   [ ! -e "$FH/.gemini/trustedFolders.json" ] && ok || bad "trust: 기본 동작은 Gemini 신뢰 파일을 건드리지 않음"
 
@@ -407,14 +413,14 @@ PYEOF
   expect_out '"hookEventName":"SessionStart"' "gemini session-start: hookSpecificOutput 이벤트 이름"
   expect_out 'additionalContext' "gemini session-start: additionalContext"
   expect_out 'Task: gem' "gemini session-start: current.md 요약이 context 에 들어감"
-  { ! command -v python3 >/dev/null 2>&1 || python3 -c "import json;d=json.load(open('$TMP/out'));assert 'HARNESS' in d['hookSpecificOutput']['additionalContext']" 2>/dev/null; } && ok || bad "gemini session-start: stdout 전체가 JSON 한 개"
+  { ! command -v python3 >/dev/null 2>&1 || python3 -c "import json;d=json.load(open('$TMP/out',encoding='utf-8'));assert 'HARNESS' in d['hookSpecificOutput']['additionalContext']" 2>/dev/null; } && ok || bad "gemini session-start: stdout 전체가 JSON 한 개"
   rm -f "$GD/.harness/state/current.md"
   printf '{"session_id":"s","cwd":"%s","hook_event_name":"BeforeAgent","timestamp":"t","prompt":"hi","transcript_path":"/nonexistent"}' "$GD" | (cd "$GD" && HARNESS_ROOT="$GD" sh .harness/hooks/prompt-submit.sh --gemini) >"$TMP/out" 2>&1
   [ ! -s "$TMP/out" ] && ok || bad "gemini prompt-submit: 평소에는 출력 없음"
   # trust --gemini (가짜 HOME, 기존 항목 유지, 중복 등록 없음)
   GH="$TMP/ghome"; mkdir -p "$GH/.gemini"; printf '{"/other/proj": "TRUST_PARENT"}\n' > "$GH/.gemini/trustedFolders.json"
   expect_rc 0 "trust --gemini" env HOME="$GH" CODEX_HOME= GEMINI_CLI_TRUSTED_FOLDERS_PATH= "$H" trust "$GD" --gemini
-  GABS=$(cd "$GD" && pwd -P)
+  GABS=$(cd "$GD" && pwd -P); [ "$IS_WIN" = 1 ] && GABS=$(cygpath -wl "$GABS")
   { ! command -v python3 >/dev/null 2>&1 || python3 -c "import json,sys;d=json.load(open(sys.argv[1]));assert d[sys.argv[2]]=='TRUST_FOLDER' and d['/other/proj']=='TRUST_PARENT' and len(d)==2" "$GH/.gemini/trustedFolders.json" "$GABS" 2>/dev/null; } && ok || bad "trust --gemini: trustedFolders.json 에 TRUST_FOLDER 등록, 기존 항목 유지"
   [ ! -e "$GH/.claude.json" ] && [ ! -e "$GH/.codex/config.toml" ] && ok || bad "trust --gemini: 다른 CLI 설정은 건드리지 않음"
   # 기본 trust 는 targets 에 gemini 가 있어도 Gemini 파일을 건드리지 않는다

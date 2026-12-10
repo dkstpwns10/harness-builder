@@ -309,6 +309,9 @@ if [ -x "$H" ] && [ -f .harness/harness.toml ]; then
   [ "$(cat "$I/$G")" = mine ] && [ -f "$I/.harness/state/upgrade/$G" ] && ok || bad "upgrade: 충돌은 지금 파일을 두고 새 버전을 따로 남김"
   expect_out "충돌 — $G" "upgrade: 충돌 알림"
   [ ! -e "$I/.harness/skills/retro/SKILL.md" ] && ok || bad "upgrade: 사용자가 지운 파일은 다시 만들지 않음"
+  expect_rc 0 "upgrade --resolve" "$H" upgrade "$I" --resolve "$G"
+  [ ! -e "$I/.harness/state/upgrade/$G" ] && [ "$(cat "$I/$G")" = mine ] && ok || bad "upgrade --resolve: 충돌 사본을 지우고 지금 파일 유지"
+  "$H" upgrade "$I" > "$TMP/out" 2>&1; refute_out "충돌 — $G" "upgrade --resolve 뒤에는 같은 충돌이 다시 나오지 않음"
   (cd "$I" && .harness/bin/harness generate --check >/dev/null) && ok || bad "upgrade 후 generate --check 일치"
   # 팩 보충 skill: core만 켠 곳에는 개발 내용이 없다
   grep -q 'verify' "$I/.claude/skills/task-done/SKILL.md" && bad "core: task-done에 개발 검증 문장 없음" || ok

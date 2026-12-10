@@ -18,6 +18,9 @@ always_lines = 100
 # workspace_only: 작업 폴더(와 시스템 임시 폴더) 밖의 파일 수정을 막는다.
 backup = true
 workspace_only = true
+# checkpoint: 세션 시작·프롬프트 제출 때 작업 폴더에서 바뀐 파일을 보관한다. 셸·스크립트로 바뀐 파일도 되돌릴 수 있게
+# (파일 3,000개·300MB를 넘는 폴더는 건너뛴다). .harness/restore, harness undo-turn --since <초>
+checkpoint = true
 
 [codex]
 sandbox_mode = "workspace-write"

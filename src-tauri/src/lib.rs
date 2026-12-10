@@ -2,6 +2,7 @@
 
 pub mod cli;
 pub mod harness;
+pub mod skills;
 pub mod stream;
 
 use serde::Serialize;
@@ -247,6 +248,14 @@ async fn keep_original(dir: &str) {
     }
 }
 
+pub(crate) async fn keep_original_pub(dir: &str) {
+    keep_original(dir).await
+}
+
+pub(crate) async fn generate_pub(dir: String) -> Result<String, String> {
+    harness_generate(dir).await
+}
+
 #[tauri::command]
 fn project_rule_read(dir: String, name: String) -> Result<harness::RuleDetail, String> {
     harness::rule_read(Path::new(&dir), &name)
@@ -322,7 +331,8 @@ pub fn run() {
         .manage(TurnControl::default())
         .invoke_handler(tauri::generate_handler![
             detect_clis, inspect_folder, send_message, stop_turn, smoke_config, smoke_report,
-            harness_status, harness_install, harness_trust, harness_rules, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn
+            harness_status, harness_install, harness_trust, harness_rules, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
+            skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary
         ])
         .run(tauri::generate_context!())
         .expect("하네스 빌더를 시작하지 못했습니다");

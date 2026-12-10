@@ -87,3 +87,83 @@ export interface Turn {
   durationMs?: number;
   error?: string;
 }
+
+// ---------------------------------------------------------------- 스킬 (백엔드 skills.rs 와 같은 모양)
+export type Badge = "safe" | "caution" | "danger";
+
+export interface SkillSource {
+  id: string;
+  repo: string;
+  path: string;
+  official: boolean;
+}
+
+export interface SkillEntry {
+  name: string;
+  description: string;
+  path: string;
+  installed: boolean;
+}
+
+export interface SourceListing {
+  source: SkillSource;
+  commit: string;
+  skills: SkillEntry[];
+  error: string | null;
+}
+
+export interface SkillFinding {
+  category: "network" | "delete" | "secret" | "env" | "shell" | "obfuscation";
+  file: string;
+  line: number;
+  snippet: string;
+  level: "caution" | "danger";
+  inScript: boolean;
+  /** 설명 글에서 나온 것 (실행되지 않음, 배지에 영향 없음) */
+  doc: boolean;
+}
+
+export interface SkillInspection {
+  name: string;
+  source: string;
+  path: string;
+  commit: string;
+  sha256: string;
+  description: string;
+  files: { path: string; size: number; script: boolean }[];
+  scripts: string[];
+  findings: SkillFinding[];
+  badge: Badge;
+  reasons: string[];
+  canInstall: boolean;
+}
+
+export interface InstalledSkill {
+  name: string;
+  source: string;
+  path: string;
+  commit: string;
+  sha256: string;
+  installedAt: string;
+  badge: Badge;
+  off: boolean;
+  present: boolean;
+}
+
+export interface SkillRecommendation {
+  name: string;
+  why: string;
+  fit: number;
+  source: string;
+}
+
+export interface SkillAiSummary {
+  does: string;
+  runs: string;
+  careful: string;
+}
+
+export interface SkillUpdateCheck {
+  hasUpdate: boolean;
+  commit: string;
+}

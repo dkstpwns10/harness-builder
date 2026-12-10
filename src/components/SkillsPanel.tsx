@@ -1,0 +1,430 @@
+import { useCallback, useEffect, useState } from "react";
+import { ko } from "../i18n/ko";
+import {
+  skillAiSummary,
+  skillCheckUpdate,
+  skillInspect,
+  skillInstall,
+  skillSourceAdd,
+  skillSourceRemove,
+  skillToggle,
+  skillsInstalled,
+  skillsList,
+  skillsRecommend,
+} from "../lib/bridge";
+import type { Badge, Engine, InstalledSkill, SkillAiSummary, SkillInspection, SkillRecommendation, SourceListing } from "../lib/types";
+
+const s = ko.skills;
+const lastLine = (e: unknown) => String(e).trim().split("\n").filter(Boolean).pop() ?? "";
+
+function BadgeMark({ badge }: { badge: Badge }) {
+  return <span className={`badge badge-${badge}`}>{s.badge[badge]}</span>;
+}
+
+interface Target {
+  source: string;
+  path: string;
+  name: string;
+  commit: string;
+  /** 이미 설치된 것을 새 버전으로 바꾸는 중인가 */
+  replace?: boolean;
+  /** 추천 사유 */
+  why?: string;
+}
+
+/** 스킬 한 개의 검사 결과 + AI 요약 + 동의 + 설치. 위험이면 설치 버튼이 없다. */
+function Detail({ target, folder, engine, onInstalled }: { target: Target; folder: string; engine: Engine; onInstalled: () => Promise<void> }) {
+  const [insp, setInsp] = useState<SkillInspection | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ai, setAi] = useState<SkillAiSummary | null>(null);
+  const [aiState, setAiState] = useState<"idle" | "loading" | "failed">("idle");
+  const [aiErr, setAiErr] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const askAi = useCallback(() => {
+    setAiState("loading");
+    skillAiSummary(target.source, target.path, target.commit, engine).then(
+      (r) => {
+        setAi(r);
+        setAiState("idle");
+      },
+      (e) => {
+        setAiErr(lastLine(e));
+        setAiState("failed");
+      },
+    );
+  }, [target.source, target.path, target.commit, engine]);
+
+  useEffect(() => {
+    let live = true;
+    skillInspect(target.source, target.path, target.commit).then(
+      (r) => {
+        if (!live) return;
+        setInsp(r);
+        askAi();
+      },
+      (e) => live && setErr(lastLine(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [target.source, target.path, target.commit, askAi]);
+
+  if (err) return <div className="skill-detail"><p className="sheet-error">{err}</p></div>;
+  if (!insp) return <div className="skill-detail"><p className="rule-detail">{s.inspecting}</p></div>;
+
+  const install = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await skillInstall(folder, insp.source, insp.path, insp.commit, insp.sha256);
+      await onInstalled();
+      setDone(true);
+    } catch (e) {
+      setErr(lastLine(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="skill-detail">
+      {target.why && (
+        <p className="skill-why"><span>{s.why}</span> {target.why}</p>
+      )}
+      <div className="skill-verdict">
+        <BadgeMark badge={insp.badge} />
+        <ul className="skill-reasons">
+          {insp.reasons.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="skill-ai">
+        <h5>{s.aiTitle}</h5>
+        {ai && (
+          <dl>
+            <dt>{s.does}</dt><dd>{ai.does}</dd>
+            <dt>{s.runs}</dt><dd>{ai.runs}</dd>
+            <dt>{s.careful}</dt><dd>{ai.careful}</dd>
+          </dl>
+        )}
+        {aiState === "loading" && <p className="rule-detail">{s.aiLoading}</p>}
+        {aiState === "failed" && (
+          <p className="rule-detail">
+            {aiErr} <button className="link-btn" onClick={askAi}>{s.aiRetry}</button>
+          </p>
+        )}
+        {ai && <p className="rule-detail">{s.aiNote}</p>}
+      </div>
+
+      <details className="skill-files">
+        <summary>{s.filesTitle(insp.files.length)}</summary>
+        <ul>
+          {insp.files.map((f) => (
+            <li key={f.path}>
+              {f.path} {f.script && <span className="skill-script">{s.script}</span>}
+            </li>
+          ))}
+        </ul>
+      </details>
+      {insp.findings.some((f) => !f.doc) && (
+        <details className="skill-files">
+          <summary>{s.findingsTitle} {insp.findings.filter((f) => !f.doc).length}</summary>
+          <ul>
+            {insp.findings.filter((f) => !f.doc).slice(0, 40).map((f, i) => (
+              <li key={i}>
+                <span className={`skill-cat is-${f.level}`}>{s.cat[f.category]}</span> {f.file}:{f.line} <code>{f.snippet}</code>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {insp.findings.some((f) => f.doc) && (
+        <details className="skill-files">
+          <summary>{s.docFindingsTitle} {insp.findings.filter((f) => f.doc).length}</summary>
+          <ul>
+            {insp.findings.filter((f) => f.doc).slice(0, 40).map((f, i) => (
+              <li key={i}>
+                {f.file}:{f.line} <code>{f.snippet}</code>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {done ? (
+        <p className="rule-ok">{target.replace ? s.updated : s.done}</p>
+      ) : !insp.canInstall ? (
+        <p className="sheet-error">{s.dangerNoInstall}</p>
+      ) : (
+        <div className="skill-consent">
+          <label className="pack-check">
+            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} disabled={busy} />
+            {s.consent}
+          </label>
+          {target.replace && <p className="rule-detail">{s.replaceNote}</p>}
+          <div className="sheet-actions">
+            <button className="primary-btn" disabled={!agree || busy} onClick={install}>
+              {busy ? s.installing : target.replace ? s.replace : s.install}
+            </button>
+          </div>
+        </div>
+      )}
+      {err && <p className="sheet-error">{err}</p>}
+    </div>
+  );
+}
+
+function InstalledRow({ it, folder, engine, onChanged }: { it: InstalledSkill; folder: string; engine: Engine; onChanged: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [upd, setUpd] = useState<{ commit: string } | null>(null);
+  const [open, setOpen] = useState(false);
+
+  const run = async (f: () => Promise<void>) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await f();
+    } catch (e) {
+      setMsg({ ok: false, text: `${s.failed} — ${lastLine(e)}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className={`skill-row${it.off ? " is-off" : ""}`}>
+      <div className="skill-line">
+        <span className="rule-title">{it.name}</span>
+        <BadgeMark badge={it.badge} />
+        <span className="rule-detail">{it.off ? s.installedOff : s.installedOn} · {s.installedAt(it.installedAt)}{!it.present && ` · ${s.missing}`}</span>
+      </div>
+      <div className="sheet-actions skill-actions">
+        <button className="ghost-btn" disabled={busy} onClick={() => run(async () => { await skillToggle(folder, it.name, it.off); await onChanged(); })}>
+          {it.off ? s.turnOn : s.turnOff}
+        </button>
+        <button
+          className="ghost-btn"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              const r = await skillCheckUpdate(folder, it.name);
+              if (r.hasUpdate) setUpd({ commit: r.commit });
+              else setMsg({ ok: true, text: s.upToDate });
+            })
+          }
+        >
+          {busy ? s.checking : s.checkUpdate}
+        </button>
+        {upd && !open && <button className="primary-btn" onClick={() => setOpen(true)}>{s.hasUpdate} — {s.recheck}</button>}
+      </div>
+      {msg && <p className={msg.ok ? "rule-ok" : "sheet-error"}>{msg.text}</p>}
+      {open && upd && (
+        <Detail
+          target={{ source: it.source, path: it.path, name: it.name, commit: upd.commit, replace: true }}
+          folder={folder}
+          engine={engine}
+          onInstalled={async () => {
+            await onChanged();
+          }}
+        />
+      )}
+    </li>
+  );
+}
+
+interface Props {
+  folder: string | null;
+  harnessInstalled: boolean;
+  engine: Engine;
+  /** 설치·끄기 뒤 규칙/하네스 화면을 새로 읽게 한다 */
+  onChanged: () => Promise<void>;
+}
+
+export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Props) {
+  const [listing, setListing] = useState<SourceListing[] | null>(null);
+  const [installed, setInstalled] = useState<InstalledSkill[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [recs, setRecs] = useState<SkillRecommendation[] | null>(null);
+  const [recBusy, setRecBusy] = useState(false);
+  const [recErr, setRecErr] = useState<string | null>(null);
+  const [spec, setSpec] = useState("");
+  const [addBusy, setAddBusy] = useState(false);
+  const [addErr, setAddErr] = useState<string | null>(null);
+  const [confirmRm, setConfirmRm] = useState<string | null>(null);
+
+  const load = useCallback(
+    async (refresh: boolean) => {
+      if (!folder) return;
+      setInstalled(await skillsInstalled(folder).catch(() => []));
+      setListing(await skillsList(folder, refresh).catch((e) => [{ source: { id: "", repo: "", path: "", official: false }, commit: "", skills: [], error: lastLine(e) }]));
+    },
+    [folder],
+  );
+
+  useEffect(() => {
+    setListing(null);
+    setRecs(null);
+    setOpen(null);
+    if (folder && harnessInstalled) load(false);
+  }, [folder, harnessInstalled, load]);
+
+  if (!folder) return <div className="panel"><p className="sheet-body">{s.needFolder}</p></div>;
+  if (!harnessInstalled) return <div className="panel"><p className="sheet-body">{s.needHarness}</p></div>;
+
+  const changed = async () => {
+    await load(false);
+    await onChanged();
+  };
+  const commitOf = (source: string) => listing?.find((l) => l.source.id === source)?.commit ?? "";
+  const pathOf = (source: string, name: string) => listing?.find((l) => l.source.id === source)?.skills.find((k) => k.name === name)?.path ?? name;
+
+  const find = async () => {
+    setRecBusy(true);
+    setRecErr(null);
+    try {
+      setRecs(await skillsRecommend(folder, engine));
+    } catch (e) {
+      setRecErr(lastLine(e));
+    } finally {
+      setRecBusy(false);
+    }
+  };
+
+  const add = async () => {
+    setAddBusy(true);
+    setAddErr(null);
+    try {
+      await skillSourceAdd(spec);
+      setSpec("");
+      await load(false);
+    } catch (e) {
+      setAddErr(lastLine(e));
+    } finally {
+      setAddBusy(false);
+    }
+  };
+
+  return (
+    <div className="panel">
+      <p className="sheet-body skills-intro">{s.intro}</p>
+
+      <section className="sheet" aria-labelledby="sk-find">
+        <h3 id="sk-find">{s.findTitle}</h3>
+        <p className="sheet-body">{s.findBody}</p>
+        <div className="sheet-actions">
+          <button className={recs ? "ghost-btn" : "primary-btn"} onClick={find} disabled={recBusy}>
+            {recBusy ? s.finding : recs ? s.findAgain : s.findButton}
+          </button>
+        </div>
+        {recErr && <p className="sheet-error">{recErr}</p>}
+        {recs && (
+          <ul className="skill-list">
+            <li className="skill-subhead">{s.recTitle}</li>
+            {recs.map((r) => {
+              const key = `rec|${r.source}|${r.name}`;
+              return (
+                <li key={key} className="skill-row">
+                  <div className="skill-line">
+                    <span className="rule-title">{r.name}</span>
+                    <span className={`fit fit-${r.fit}`} title={s.fit[r.fit]}>{s.fit[r.fit]}</span>
+                    <button className="link-btn" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? s.close : s.details}</button>
+                  </div>
+                  <p className="rule-detail skill-desc">{r.why}</p>
+                  {open === key && (
+                    <Detail target={{ source: r.source, path: pathOf(r.source, r.name), name: r.name, commit: commitOf(r.source), why: r.why }} folder={folder} engine={engine} onInstalled={changed} />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="level level-mine" aria-labelledby="sk-inst">
+        <header className="level-head">
+          <span className="level-mark" aria-hidden>내</span>
+          <h4 id="sk-inst">{s.installedTitle}</h4>
+          <p>{installed.length === 0 ? s.installedNone : ""}</p>
+        </header>
+        {installed.length > 0 && (
+          <ul className="skill-list">
+            {installed.map((it) => (
+              <InstalledRow key={it.name} it={it} folder={folder} engine={engine} onChanged={changed} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <div className="rules-head">
+        <h3>{s.sourcesTitle}</h3>
+        <button className="link-btn" onClick={() => load(true)}>{s.refresh}</button>
+      </div>
+      {listing === null && <p className="rule-detail">{s.loading}</p>}
+      {listing?.map((l) => (
+        <section key={l.source.id || "err"} className="level" aria-label={l.source.repo}>
+          <header className="level-head">
+            <span className="level-mark" aria-hidden>{l.source.official ? "공" : "내"}</span>
+            <h4>{l.source.official ? s.officialName : l.source.id || s.sourcesTitle} {l.source.official && <span className="skill-script" title={l.source.id}>{s.official}</span>}</h4>
+            <p>
+              {!l.source.official && l.source.id && (
+                confirmRm === l.source.id ? (
+                  <span className="rule-confirm-inline">
+                    {s.removeConfirm}{" "}
+                    <button className="link-btn" onClick={async () => { await skillSourceRemove(l.source.id); setConfirmRm(null); await load(false); }}>{s.removeYes}</button>{" "}
+                    <button className="link-btn" onClick={() => setConfirmRm(null)}>{s.removeNo}</button>
+                  </span>
+                ) : (
+                  <button className="link-btn" onClick={() => setConfirmRm(l.source.id)}>{s.removeSource}</button>
+                )
+              )}
+            </p>
+          </header>
+          {l.error ? (
+            <p className="sheet-error skill-err">{l.error}</p>
+          ) : l.skills.length === 0 ? (
+            <p className="rule-detail skill-err">{s.none}</p>
+          ) : (
+            <ul className="skill-list">
+              {l.skills.map((k) => {
+                const key = `${l.source.id}|${k.name}`;
+                return (
+                  <li key={key} className="skill-row">
+                    <div className="skill-line">
+                      <span className="rule-title">{k.name}</span>
+                      {k.installed && <span className="skill-installed">{s.installedTag}</span>}
+                      <button className="link-btn" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? s.close : s.details}</button>
+                    </div>
+                    <p className="rule-detail skill-desc" lang="en">{k.description || s.noDescription}</p>
+                    {open === key && <Detail target={{ source: l.source.id, path: k.path, name: k.name, commit: l.commit }} folder={folder} engine={engine} onInstalled={changed} />}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ))}
+
+      <section className="sheet" aria-labelledby="sk-add">
+        <h3 id="sk-add">{s.addTitle}</h3>
+        <p className="sheet-body">{s.addNote}</p>
+        <form
+          className="skill-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (spec.trim() && !addBusy) add();
+          }}
+        >
+          <input value={spec} onChange={(e) => setSpec(e.target.value)} placeholder={s.addPlaceholder} aria-label={s.addTitle} disabled={addBusy} spellCheck={false} />
+          <button className="primary-btn" type="submit" disabled={!spec.trim() || addBusy}>{addBusy ? s.adding : s.addButton}</button>
+        </form>
+        {addErr && <p className="sheet-error">{addErr}</p>}
+      </section>
+    </div>
+  );
+}

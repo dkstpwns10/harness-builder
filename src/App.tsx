@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HarnessPanel } from "./components/HarnessPanel";
 import { Ledger } from "./components/Ledger";
+import { SkillsPanel } from "./components/SkillsPanel";
 import { Sidebar } from "./components/Sidebar";
 import { ko } from "./i18n/ko";
 import { detectClis, harnessGenerate, harnessInstall, harnessRules, harnessStatus, harnessTrust, inspectFolder, onTurnEvent, pickFolder, ruleRead, ruleToggle, ruleWrite, sendMessage, stopTurn, turnChanges, undoTurn } from "./lib/bridge";
@@ -34,7 +35,7 @@ export default function App() {
   const [engine, setEngine] = useState<Engine>(loadEngine);
   const [engineNote, setEngineNote] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [tab, setTab] = useState<"ledger" | "harness">("ledger");
+  const [tab, setTab] = useState<"ledger" | "harness" | "skills">("ledger");
   const [hStatus, setHStatus] = useState<HarnessStatus | null>(null);
   const [hRules, setHRules] = useState<RulesView | null>(null);
   const folderRef = useRef<string | null>(folder);
@@ -212,6 +213,9 @@ export default function App() {
         tab={tab}
         onTab={setTab}
         panel={
+          tab === "skills" ? (
+            <SkillsPanel folder={folder} harnessInstalled={!!hStatus?.installed} engine={engine} onChanged={async () => { if (folder) await refreshHarness(folder); }} />
+          ) : (
           <HarnessPanel
             status={hStatus}
             rules={hRules}
@@ -252,6 +256,7 @@ export default function App() {
               await refreshHarness(folder);
             }}
           />
+          )
         }
         onUndo={async (id) => {
           const t = turns.find((x) => x.id === id);

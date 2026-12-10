@@ -1,0 +1,20 @@
+{
+  "sha": "0123456789abcdef0123456789abcdef01234567",
+  "truncated": false,
+  "tree": [
+    { "path": "README.md", "type": "blob", "size": 100 },
+    { "path": "skills", "type": "tree" },
+    { "path": "skills/docx", "type": "tree" },
+    { "path": "skills/docx/SKILL.md", "type": "blob", "size": 2200 },
+    { "path": "skills/docx/scripts", "type": "tree" },
+    { "path": "skills/docx/scripts/office.py", "type": "blob", "size": 5000 },
+    { "path": "skills/brand-guidelines", "type": "tree" },
+    { "path": "skills/brand-guidelines/SKILL.md", "type": "blob", "size": 900 },
+    { "path": "skills/brand-guidelines/LICENSE.txt", "type": "blob", "size": 1000 },
+    { "path": "skills/skill-creator/SKILL.md", "type": "blob", "size": 3000 },
+    { "path": "skills/skill-creator/examples/SKILL.md", "type": "blob", "size": 300 },
+    { "path": "skills/bad name/SKILL.md", "type": "blob", "size": 10 },
+    { "path": "template/SKILL.md", "type": "blob", "size": 50 },
+    { "path": "other/notes.md", "type": "blob", "size": 50 }
+  ]
+}

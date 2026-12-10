@@ -111,8 +111,8 @@ function TurnRows({ t, folder, latest, onUndo }: { t: Turn; folder: string | nul
 }
 
 interface Props {
-  tab: "ledger" | "harness";
-  onTab: (t: "ledger" | "harness") => void;
+  tab: "ledger" | "harness" | "skills";
+  onTab: (t: "ledger" | "harness" | "skills") => void;
   panel: ReactNode;
   onUndo: (id: string) => void;
   turns: Turn[];
@@ -163,7 +163,7 @@ export function Ledger({ tab, onTab, panel, onUndo, turns, folder, blocked, runn
     <main className="page" aria-label={ko.ledger.title}>
       <header className="page-head">
         <div className="tabs" role="tablist" aria-label="면 고르기">
-          {(["ledger", "harness"] as const).map((k) => (
+          {(["ledger", "harness", "skills"] as const).map((k) => (
             <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? "is-on" : ""}`} onClick={() => onTab(k)}>
               {ko.tabs[k]}
             </button>
@@ -176,7 +176,7 @@ export function Ledger({ tab, onTab, panel, onUndo, turns, folder, blocked, runn
           </button>
         )}
       </header>
-      {tab === "harness" ? (
+      {tab !== "ledger" ? (
         <div className="page-body">{panel}</div>
       ) : (
       <>

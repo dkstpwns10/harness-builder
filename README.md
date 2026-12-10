@@ -68,4 +68,4 @@ HB_SMOKE_ENGINE=codex HB_SMOKE_DIR=/tmp/hb-cx HB_SMOKE_INSTALL=core HB_SMOKE_PRO
 
 - 되돌리기는 가장 최근 답만 (그 전 답을 되돌리면 이후 답의 변경까지 섞인다). 파일 3,000개·300MB를 넘는 폴더는 checkpoint를 건너뛰어 파일 도구로 고친 것만 되돌릴 수 있다
 - Codex 0.169: 답이 글자 단위로 흘러오지 않고 완성본으로 온다. Codex 쪽 hook은 `/hooks` 신뢰가 필요하고 code-mode `exec`에는 PreToolUse가 불리지 않는다 (harnessTemplate README 3-2) — 앱이 턴마다 checkpoint를 직접 하는 이유
-- 인터뷰는 답을 미리 묶은 한 턴으로만 실제 점검했다 (여러 번 주고받는 인터뷰는 미점검). 스킬(M3), 다크 모드, Windows·macOS 실제 실행은 아직
+- 인터뷰 여러 턴은 Claude CLI로만 점검했다 (2026-12-10: 질문 3개+추천 → 초안, 저장 안 함 → "저장해 주세요" 뒤에 규칙 3개). 앱 버튼으로 여러 턴은 사람이 직접 확인 필요. Codex로 인터뷰는 미점검. 스킬(M3), 다크 모드, Windows·macOS 실제 실행은 아직

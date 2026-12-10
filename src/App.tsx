@@ -6,9 +6,18 @@ import { ko } from "./i18n/ko";
 import { detectClis, harnessGenerate, harnessInstall, harnessRules, harnessStatus, harnessTrust, inspectFolder, onTurnEvent, pickFolder, sendMessage, stopTurn, turnChanges, undoTurn } from "./lib/bridge";
 import { smokeConfig, smokeWatch } from "./lib/smoke";
 import { applyEvent } from "./lib/turns";
-import type { CliStatus, FolderInfo, HarnessStatus, RulesView, Turn } from "./lib/types";
+import type { CliStatus, Engine, FolderInfo, HarnessStatus, RulesView, Turn } from "./lib/types";
 
 const FOLDER_KEY = "hb.folder";
+const ENGINE_KEY = "hb.engine";
+
+function loadEngine(): Engine {
+  try {
+    return localStorage.getItem(ENGINE_KEY) === "codex" ? "codex" : "claude";
+  } catch {
+    return "claude";
+  }
+}
 
 function loadFolder(): string | null {
   try {
@@ -22,6 +31,8 @@ export default function App() {
   const [clis, setClis] = useState<CliStatus[] | null>(null);
   const [folder, setFolder] = useState<string | null>(loadFolder);
   const [folderInfo, setFolderInfo] = useState<FolderInfo | null>(null);
+  const [engine, setEngine] = useState<Engine>(loadEngine);
+  const [engineNote, setEngineNote] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [tab, setTab] = useState<"ledger" | "harness">("ledger");
   const [hStatus, setHStatus] = useState<HarnessStatus | null>(null);
@@ -103,6 +114,7 @@ export default function App() {
     smokeConfig().then((c) => {
       if (c) {
         smoke.current = c;
+        setEngine(c.engine);
         setFolder(c.dir);
       }
     });
@@ -134,7 +146,7 @@ export default function App() {
       };
       onTurnEvent(smokeWatch(Date.now(), clis, after));
       setTab("ledger"); // 규칙 만들기 버튼과 같은 경로: 장부 화면에서 답을 본다
-      send(c.interview ? `${ko.interview.start}\n\n${c.prompt}` : c.prompt);
+      send(c.interview ? `${ko.interview.start}\n\n${c.prompt}` : c.prompt, c.engine);
     })();
   });
 
@@ -153,22 +165,23 @@ export default function App() {
     setFolder(dir);
   };
 
-  const claude = clis?.find((c) => c.id === "claude");
+  const claude = clis?.find((c) => c.id === engine);
   const blocked = !folder
     ? ko.composer.needFolder
     : folderInfo && !folderInfo.exists
       ? ko.folder.missing
       : clis && (!claude?.installed || claude.login === "no")
-        ? ko.composer.needClaude
+        ? engine === "codex" ? ko.composer.needCodex : ko.composer.needClaude
         : null;
 
-  const send = async (prompt: string) => {
+  const send = async (prompt: string, useEngine: Engine = engine) => {
     if (!folder) return;
     const id = crypto.randomUUID();
     active.current = id;
-    setTurns((ts) => [...ts, { id, prompt, startedAt: Date.now(), status: "running", blocks: [] }]);
+    setTurns((ts) => [...ts, { id, prompt, startedAt: Date.now(), status: "running", blocks: [], engine: useEngine }]);
+    setEngineNote(null);
     try {
-      const since = await sendMessage(id, folder, prompt, session.current);
+      const since = await sendMessage(id, folder, prompt, session.current, useEngine);
       setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, since } : t)));
     } catch (err) {
       active.current = null;
@@ -178,7 +191,23 @@ export default function App() {
 
   return (
     <div className="app">
-      <Sidebar clis={clis} onRecheck={recheck} folder={folder} folderInfo={folderInfo} onPickFolder={choose} />
+      <Sidebar
+        engine={engine}
+        engineNote={engineNote}
+        onEngine={(e) => {
+          if (e === engine) return;
+          try {
+            localStorage.setItem(ENGINE_KEY, e);
+          } catch {
+            /* 저장이 안 돼도 이번 실행에서는 쓴다 */
+          }
+          // 다른 AI는 이전 대화를 이어받지 못하므로 새 대화로 시작한다
+          setEngine(e);
+          setTurns([]);
+          session.current = null;
+          setEngineNote(ko.clis.engineSwitched(ko.clis.names[e]));
+        }}
+        clis={clis} onRecheck={recheck} folder={folder} folderInfo={folderInfo} onPickFolder={choose} />
       <Ledger
         tab={tab}
         onTab={setTab}

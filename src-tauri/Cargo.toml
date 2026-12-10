@@ -1,6 +1,6 @@
 [package]
 name = "harness-builder"
-version = "0.2.0"
+version = "0.3.0"
 description = "비개발자를 위한 하네스 빌더 (Claude Code · Codex · Gemini CLI)"
 edition = "2021"
 

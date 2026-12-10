@@ -1,0 +1,16 @@
+{"type":"thread.started","thread_id":"01a25f76-9e02-7e42-b458-794ba1fa78e8"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"`hello.txt`에 `hi`를 쓰고, 이어서 `ls`를 실행하겠습니다."}}
+{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/bash -lc \"printf 'hi' > hello.txt && ls\"","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/bash -lc \"printf 'hi' > hello.txt && ls\"","aggregated_output":"hello.txt\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"`hello.txt`에 `hi`를 썼고, `ls` 결과는 `hello.txt`입니다."}}
+{"type":"turn.completed","usage":{"input_tokens":27564,"cached_input_tokens":10752,"cache_write_input_tokens":0,"output_tokens":98,"reasoning_output_tokens":0}}
+{"type":"thread.started","thread_id":"01a25f76-9e02-7e42-b458-794ba1fa78e8"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"`apply_patch`로 파일 내용을 바꾸겠습니다."}}
+{"type":"item.started","item":{"id":"item_1","type":"file_change","changes":[{"path":"/work/hello.txt","kind":"delete"}],"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"file_change","changes":[{"path":"/work/hello.txt","kind":"delete"}],"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"file_change","changes":[{"path":"/work/hello.txt","kind":"add"}],"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"file_change","changes":[{"path":"/work/hello.txt","kind":"add"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"`hello.txt` 내용을 `hello`로 바꿨습니다."}}
+{"type":"turn.completed","usage":{"input_tokens":55449,"cached_input_tokens":38016,"cache_write_input_tokens":0,"output_tokens":213,"reasoning_output_tokens":0}}

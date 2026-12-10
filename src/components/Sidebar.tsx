@@ -1,5 +1,5 @@
 import { ko } from "../i18n/ko";
-import type { CliStatus, FolderInfo } from "../lib/types";
+import type { CliStatus, Engine, FolderInfo } from "../lib/types";
 import { IconFolder, IconRefresh } from "./Icons";
 
 type Mark = "ready" | "check" | "none";
@@ -34,6 +34,9 @@ function MarkCell({ mark }: { mark: Mark }) {
 }
 
 interface Props {
+  engine: Engine;
+  engineNote: string | null;
+  onEngine: (e: Engine) => void;
   clis: CliStatus[] | null;
   onRecheck: () => void;
   folder: string | null;
@@ -41,7 +44,7 @@ interface Props {
   onPickFolder: () => void;
 }
 
-export function Sidebar({ clis, onRecheck, folder, folderInfo, onPickFolder }: Props) {
+export function Sidebar({ engine, engineNote, onEngine, clis, onRecheck, folder, folderInfo, onPickFolder }: Props) {
   return (
     <aside className="cover" aria-label="연결 상태와 작업 폴더">
       <h1 className="cover-title">{ko.appName}</h1>
@@ -63,6 +66,23 @@ export function Sidebar({ clis, onRecheck, folder, folderInfo, onPickFolder }: P
           ))}
         </ul>
       </section>
+
+      <fieldset className="cover-section engine" disabled={clis === null}>
+        <legend>{ko.clis.engineHeading}</legend>
+        {(["claude", "codex", "gemini"] as const).map((id) => {
+          const c = clis?.find((x) => x.id === id);
+          const usable = id !== "gemini" && !!c?.installed && c.login !== "no";
+          return (
+            <label key={id} className={`engine-opt ${engine === id ? "is-on" : ""} ${usable ? "" : "is-off"}`}>
+              <input type="radio" name="engine" value={id} checked={engine === id} disabled={!usable} onChange={() => onEngine(id as Engine)} />
+              <span className="engine-dot" aria-hidden />
+              <span className="engine-name">{ko.clis.names[id]}</span>
+              {!usable && <span className="engine-sub">{id === "gemini" ? ko.clis.engineSoon : ko.clis.engineUnavailable}</span>}
+            </label>
+          );
+        })}
+        {engineNote && <p className="engine-note" role="status">{engineNote}</p>}
+      </fieldset>
 
       <section className="cover-section" aria-labelledby="folder-h">
         <h2 id="folder-h">{ko.folder.heading}</h2>
@@ -88,7 +108,7 @@ export function Sidebar({ clis, onRecheck, folder, folderInfo, onPickFolder }: P
         </button>
       </section>
 
-      <p className="cover-foot">0.2.0 · M1</p>
+      <p className="cover-foot">0.3.0 · M2</p>
     </aside>
   );
 }

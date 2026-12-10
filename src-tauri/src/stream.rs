@@ -127,6 +127,95 @@ impl Parser {
     }
 }
 
+/// 셸 한 줄을 사람이 읽을 모양으로: Codex는 `/bin/bash -lc "..."` 로 감싸서 낸다.
+fn unwrap_shell(cmd: &str) -> String {
+    let c = cmd.trim();
+    for pre in ["/bin/bash -lc ", "/bin/sh -lc ", "bash -lc ", "sh -c ", "/bin/bash -c "] {
+        if let Some(rest) = c.strip_prefix(pre) {
+            let r = rest.trim();
+            let inner = r.strip_prefix('"').and_then(|x| x.strip_suffix('"')).or_else(|| r.strip_prefix('\'').and_then(|x| x.strip_suffix('\''))).unwrap_or(r);
+            return inner.replace("\\\"", "\"");
+        }
+    }
+    c.to_string()
+}
+
+/// Codex `exec --json` 출력 한 줄 → 화면 이벤트. Claude 파서와 같은 UiEvent를 낸다.
+#[derive(Default)]
+pub struct CodexParser {
+    thread_id: String,
+    last_text: String,
+    started: std::collections::HashSet<String>,
+}
+
+impl CodexParser {
+    fn tool_start(item: &Value) -> Option<UiEvent> {
+        let id = s(item, "id");
+        match item.get("type").and_then(Value::as_str)? {
+            "command_execution" => Some(UiEvent::ToolUse { id, name: "Bash".into(), summary: first_line(&unwrap_shell(&s(item, "command")), 120), path: None }),
+            "file_change" => {
+                let ch = item["changes"].as_array().and_then(|a| a.first());
+                let path = ch.map(|c| s(c, "path")).filter(|p| !p.is_empty());
+                let name = match ch.map(|c| s(c, "kind")).as_deref() {
+                    Some("add") => "Write",
+                    _ => "Edit",
+                };
+                Some(UiEvent::ToolUse { id, name: name.into(), summary: path.clone().unwrap_or_default(), path })
+            }
+            "web_search" => Some(UiEvent::ToolUse { id, name: "WebSearch".into(), summary: first_line(&s(item, "query"), 120), path: None }),
+            "mcp_tool_call" => Some(UiEvent::ToolUse { id, name: format!("{}.{}", s(item, "server"), s(item, "tool")), summary: String::new(), path: None }),
+            _ => None,
+        }
+    }
+
+    fn tool_end(item: &Value) -> UiEvent {
+        let id = s(item, "id");
+        let failed = s(item, "status") == "failed";
+        match s(item, "type").as_str() {
+            "command_execution" => {
+                let code = item.get("exit_code").and_then(Value::as_i64);
+                UiEvent::ToolResult { id, is_error: failed || code.is_some_and(|c| c != 0), summary: first_line(&s(item, "aggregated_output"), 160) }
+            }
+            _ => UiEvent::ToolResult { id, is_error: failed, summary: String::new() },
+        }
+    }
+
+    pub fn line(&mut self, line: &str) -> Vec<UiEvent> {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { return vec![] };
+        match v.get("type").and_then(Value::as_str).unwrap_or("") {
+            "thread.started" => {
+                self.thread_id = s(&v, "thread_id");
+                vec![UiEvent::Session { session_id: self.thread_id.clone(), model: "codex".into() }]
+            }
+            "item.started" => match Self::tool_start(&v["item"]) {
+                Some(e) => {
+                    self.started.insert(s(&v["item"], "id"));
+                    vec![e]
+                }
+                None => vec![],
+            },
+            "item.completed" => {
+                let item = &v["item"];
+                if s(item, "type") == "agent_message" {
+                    self.last_text = s(item, "text");
+                    return vec![UiEvent::TextBlock { message_id: s(item, "id"), text: self.last_text.clone() }];
+                }
+                let mut out = vec![];
+                if !self.started.contains(&s(item, "id")) {
+                    out.extend(Self::tool_start(item));
+                }
+                if Self::tool_start(item).is_some() {
+                    out.push(Self::tool_end(item));
+                }
+                out
+            }
+            "turn.completed" => vec![UiEvent::Done { is_error: false, result: self.last_text.clone(), duration_ms: 0, session_id: self.thread_id.clone() }],
+            "turn.failed" => vec![UiEvent::Done { is_error: true, result: s(&v["error"], "message"), duration_ms: 0, session_id: self.thread_id.clone() }],
+            _ => vec![],
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,5 +263,31 @@ mod tests {
         assert_eq!((t.as_str(), p.as_deref()), ("/w/원고/1화.md", Some("/w/원고/1화.md")));
         let (t, _) = tool_summary("Bash", &serde_json::json!({"command": "ls -la\nmore"}));
         assert_eq!(t, "ls -la");
+    }
+
+    #[test]
+    fn real_codex_stream() {
+        let mut p = CodexParser::default();
+        let ev: Vec<UiEvent> = include_str!("../tests/fixtures/codex-stream.jsonl").lines().flat_map(|l| p.line(l)).collect();
+        assert!(matches!(&ev[0], UiEvent::Session { session_id, .. } if !session_id.is_empty()));
+        let bash = ev.iter().find_map(|e| if let UiEvent::ToolUse { id, name, summary, .. } = e { (name == "Bash").then(|| (id.clone(), summary.clone())) } else { None }).unwrap();
+        assert_eq!(bash.1, "printf 'hi' > hello.txt && ls");
+        assert!(ev.iter().any(|e| matches!(e, UiEvent::ToolResult { id, is_error: false, summary } if *id == bash.0 && summary == "hello.txt")));
+        assert!(ev.iter().any(|e| matches!(e, UiEvent::ToolUse { name, path: Some(p), .. } if name == "Write" && p == "/work/hello.txt")));
+        assert!(ev.iter().any(|e| matches!(e, UiEvent::TextBlock { text, .. } if text.contains("hello.txt"))));
+        let dones: Vec<_> = ev.iter().filter(|e| matches!(e, UiEvent::Done { is_error: false, .. })).collect();
+        assert_eq!(dones.len(), 2);
+        // 도구 사용마다 결과가 하나씩
+        let uses = ev.iter().filter(|e| matches!(e, UiEvent::ToolUse { .. })).count();
+        let results = ev.iter().filter(|e| matches!(e, UiEvent::ToolResult { .. })).count();
+        assert_eq!(uses, results);
+    }
+
+    #[test]
+    fn codex_failure_is_done_with_error() {
+        let mut p = CodexParser::default();
+        let ev = p.line(r#"{"type":"turn.failed","error":{"message":"model not supported"}}"#);
+        assert!(matches!(&ev[0], UiEvent::Done { is_error: true, result, .. } if result == "model not supported"));
+        assert!(p.line("garbage").is_empty());
     }
 }

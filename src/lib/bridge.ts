@@ -1,6 +1,6 @@
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
 import { ko } from "../i18n/ko";
-import type { Change, CliStatus, FolderInfo, HarnessStatus, RulesView, TurnEvent, UiEvent } from "./types";
+import type { Change, Engine, CliStatus, FolderInfo, HarnessStatus, RulesView, TurnEvent, UiEvent } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -38,9 +38,9 @@ export const harnessGenerate = (dir: string) => call<string>("harness_generate",
 export const turnChanges = (dir: string, since: number) => call<Change[]>("turn_changes", { dir, since }, () => mock.changes());
 export const undoTurn = (dir: string, since: number) => call<string>("undo_turn", { dir, since }, () => mock.undo());
 
-export async function sendMessage(turnId: string, dir: string, prompt: string, sessionId: string | null): Promise<number> {
-  if (inTauri) return (await import("@tauri-apps/api/core")).invoke("send_message", { turnId, dir, prompt, sessionId });
-  return mock.send(turnId, prompt);
+export async function sendMessage(turnId: string, dir: string, prompt: string, sessionId: string | null, engine: Engine = "claude"): Promise<number> {
+  if (inTauri) return (await import("@tauri-apps/api/core")).invoke("send_message", { turnId, dir, prompt, sessionId, engine });
+  return mock.send(turnId, prompt, engine);
 }
 
 export async function stopTurn(): Promise<void> {
@@ -126,10 +126,11 @@ const mock = {
   emit(turnId: string, event: UiEvent, at: number) {
     this.timers.push(window.setTimeout(() => this.listeners.forEach((l) => l({ turnId, event })), at));
   },
-  async send(turnId: string, prompt: string): Promise<number> {
+  async send(turnId: string, prompt: string, engine: Engine): Promise<number> {
     this.interviewTurn = prompt.startsWith(ko.interview.start);
     const m1 = "msg_mock_1";
     const m2 = "msg_mock_2";
+    if (engine === "codex") return this.sendCodex(turnId);
     this.emit(turnId, { kind: "session", sessionId: "mock-session", model: "mock" }, 300);
     const first = "1화 원고를 먼저 읽어 볼게요.";
     [...first].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: m1, text: ch }, 600 + i * 28));
@@ -142,6 +143,17 @@ const mock = {
     [...second].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: m2, text: ch }, 3000 + i * 18));
     const end = 3000 + second.length * 18 + 300;
     this.emit(turnId, { kind: "done", isError: false, result: second, durationMs: end, sessionId: "mock-session" }, end);
+    return this.installed ? Math.floor(Date.now() / 1000) : 0;
+  },
+  /** Codex는 글자가 흘러 들어오지 않고 한 문단씩 완성되어 온다 (실제 출력 모양) */
+  async sendCodex(turnId: string): Promise<number> {
+    this.emit(turnId, { kind: "session", sessionId: "mock-codex-thread", model: "codex" }, 300);
+    this.emit(turnId, { kind: "textBlock", messageId: "item_0", text: "1화 원고를 읽고 맞춤법을 고칠게요." }, 800);
+    this.emit(turnId, { kind: "toolUse", id: "c1", name: "Edit", summary: "/Users/me/문서/웹소설-염동력/원고/1화.md", path: "/Users/me/문서/웹소설-염동력/원고/1화.md" }, 1300);
+    this.emit(turnId, { kind: "toolResult", id: "c1", isError: false, summary: "" }, 1900);
+    const text = "맞춤법 일곱 군데를 고쳤어요. 문장 순서나 표현은 건드리지 않았어요.";
+    this.emit(turnId, { kind: "textBlock", messageId: "item_2", text }, 2300);
+    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: 0, sessionId: "mock-codex-thread" }, 2500);
     return this.installed ? Math.floor(Date.now() / 1000) : 0;
   },
   async stop() {

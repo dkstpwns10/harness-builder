@@ -38,6 +38,7 @@ function TurnRows({ t, folder, latest, onUndo }: { t: Turn; folder: string | nul
   // 하네스가 있으면 턴 전후 비교(셸·다른 방법으로 바뀐 파일 포함), 없으면 파일 도구 기록
   const files = t.changes ? t.changes.map((c) => c.path) : changedFiles(t, folder);
   const canUndo = latest && t.status === "done" && !!t.since && !!t.changes?.length && !t.undone;
+  const firstText = t.blocks.findIndex((b) => b.type === "text");
   const lastText = [...t.blocks].reverse().find((b) => b.type === "text");
   const closing =
     t.status === "done" ? ko.ledger.done(((t.durationMs ?? 0) / 1000).toFixed(1)) : t.status === "stopped" ? ko.ledger.stopped : ko.ledger.failed;
@@ -56,6 +57,7 @@ function TurnRows({ t, folder, latest, onUndo }: { t: Turn; folder: string | nul
           <div className="row row-ai" key={`${b.messageId}-${i}`}>
             <span className="cell-time" />
             <span className="cell-entry">
+              {i === firstText && <span className="who who-ai">{ko.ledger.answeredBy(ko.clis.names[t.engine ?? "claude"])}</span>}
               <span className="answer">
                 {b.text}
                 {t.status === "running" && b === lastText && i === t.blocks.length - 1 && <span className="pen-caret" aria-hidden />}

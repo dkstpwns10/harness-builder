@@ -5,7 +5,7 @@
 - 제품 사실: [PRODUCT.md](PRODUCT.md) · 시각 체계(금전출납부): [DESIGN.md](DESIGN.md) · 결정: [docs/decisions.md](docs/decisions.md)
 - 계획서: https://claude.ai/artifact/DdYy85ievnJk3b42L2aFDE
 
-## 지금 되는 것 (M1)
+## 지금 되는 것 (M2)
 
 - Claude Code · Codex · Gemini CLI 설치·로그인 감지 (`src-tauri/src/cli.rs`)
 - 작업 폴더 고르기, 그 폴더의 하네스 설치 여부
@@ -13,6 +13,8 @@
 - 한글 입력 조합 중 Enter는 보내지 않는다
 - **하네스 면**: 작업 폴더에 하네스 설치(기본 + 선택: 개발), 신뢰 등록(바뀌는 파일 두 곳을 보여 주고 동의를 받은 뒤 `harness trust`), 적용 중인 규칙을 강제 수준별로 — 도구가 막음(A) · 하네스가 막거나 보관(B) · AI에게 요청(C)
 - **이번 답 되돌리기**: 하네스가 있으면 보내기 직전에 `harness checkpoint`, 끝나면 `turn-diff`로 턴 전후를 비교해 결산에 바뀐 파일(고침·새로 만듦·지움)을 적고, 가장 최근 답은 `undo-turn`으로 통째로 되돌린다. Claude가 셸 명령으로 바꾼 파일도 잡힌다
+- **함께 일할 AI 고르기 (M2)**: 설치·로그인된 Claude Code 또는 Codex. Codex는 `codex exec --json`(쓰기는 작업 폴더 안만, 승인 묻기 없음, 이어 말하기는 `exec resume`)으로 돌리고 같은 장부·결산·되돌리기를 쓴다. hook 신뢰 우회(`--dangerously-bypass-hook-trust`)는 `harness manifest`가 경고 없이 끝날 때만 붙인다
+- **인터뷰로 내 규칙 만들기 (M2)**: 하네스 면의 "규칙 만들기" → AI가 `harness-start` skill로 일·결과물·지킬 것·완료 확인을 묻고 `.harness/project/` 에 규칙을 쓴다 → 턴이 끝나면 앱이 `harness generate`로 반영하고 "내가 정한 규칙" 묶음에 보인다
 - `harness` 바이너리는 sidecar(`src-tauri/binaries/harness-<target>`)로 함께 배포한다 — `scripts/sync-harness.sh`로 harnessTemplate에서 빌드해 넣는다
 
 ## 개발
@@ -51,8 +53,19 @@ HB_SMOKE_PROMPT="원고/1화.md 의 첫 줄을 바꾸고, 셸 명령(printf)으�
 
 2026-12-10 결과: 결산에 `고침 원고/1화.md`, `새로 만듦 원고/메모.txt`, 되돌린 뒤 1화.md가 원래 내용과 같음(md5), 메모.txt 없어짐.
 
+```bash
+# M2: 인터뷰 (답을 미리 묶어 보냄) → 규칙 생성 → 하네스 반영
+HB_SMOKE_DIR=/tmp/hb-int HB_SMOKE_INSTALL=core HB_SMOKE_INTERVIEW=1 HB_SMOKE_PROMPT="(일·지킬 것·완료 확인 답)" \
+  xvfb-run -a src-tauri/target/debug/harness-builder | grep HB_SMOKE_REPORT
+# M2: Codex로 M1과 같은 턴
+HB_SMOKE_ENGINE=codex HB_SMOKE_DIR=/tmp/hb-cx HB_SMOKE_INSTALL=core HB_SMOKE_PROMPT="원고/1화.md 의 첫 줄을 바꾸고, 셸 명령(printf)으로 원고/메모.txt 를 만들어 줘." \
+  xvfb-run -a src-tauri/target/debug/harness-builder | grep HB_SMOKE_REPORT
+```
+
+2026-12-10 결과: 인터뷰 49초, 규칙 2개(`원고/**` 경로 규칙: 기존 회차 보호, 완료 전 분량·설정 충돌 확인) 생성 → 반영 성공, AGENTS.md 경로 목록에 연결. Codex 18.8초, 결산 `고침 원고/1화.md` `새로 만듦 원고/메모.txt`, 되돌린 뒤 md5 같음. (앱 점검은 `npx tauri build --debug --no-bundle` 빌드로 — `cargo build`만 한 디버그 빌드는 개발 서버를 기다리며 멈춘다)
+
 ## 알려진 한계
 
 - 되돌리기는 가장 최근 답만 (그 전 답을 되돌리면 이후 답의 변경까지 섞인다). 파일 3,000개·300MB를 넘는 폴더는 checkpoint를 건너뛰어 파일 도구로 고친 것만 되돌릴 수 있다
-- Codex 0.169: 앱에서 실행하는 경로는 아직 없다. Codex 쪽 hook은 `/hooks` 신뢰가 필요하고 code-mode `exec`에는 PreToolUse가 불리지 않는다 (harnessTemplate README 3-2) — 앱이 턴마다 checkpoint를 직접 하는 이유
-- 인터뷰로 하네스 만들기(M2), 스킬(M3), 다크 모드, Windows·macOS 실제 실행은 아직
+- Codex 0.169: 답이 글자 단위로 흘러오지 않고 완성본으로 온다. Codex 쪽 hook은 `/hooks` 신뢰가 필요하고 code-mode `exec`에는 PreToolUse가 불리지 않는다 (harnessTemplate README 3-2) — 앱이 턴마다 checkpoint를 직접 하는 이유
+- 인터뷰는 답을 미리 묶은 한 턴으로만 실제 점검했다 (여러 번 주고받는 인터뷰는 미점검). 스킬(M3), 다크 모드, Windows·macOS 실제 실행은 아직

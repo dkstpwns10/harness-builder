@@ -59,7 +59,7 @@ pub async fn run_claude(
     prompt: &str,
     session: Option<&str>,
     stop: Arc<Notify>,
-    mut sink: impl FnMut(UiEvent),
+    sink: impl FnMut(UiEvent),
 ) {
     let mut cmd = Command::new(claude);
     cmd.args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "acceptEdits"]);
@@ -67,20 +67,60 @@ pub async fn run_claude(
         cmd.args(["--resume", s]);
     }
     cmd.arg("--").arg(prompt).current_dir(dir);
+    let mut parser = Parser::default();
+    run_engine(cmd, "Claude Code", move |l| parser.line(l), stop, sink).await;
+}
+
+/// Codex를 한 번 실행한다 (비대화형, 쓰기는 작업 폴더 안만, 승인 묻기 없음). 이어 말하기는 세션 id로 resume.
+/// bypass_hook_trust: 하네스 파일이 승인된 상태일 때만 true — 하네스 시작 안내(SessionStart hook)가 돌게 한다.
+pub async fn run_codex(
+    codex: &Path,
+    dir: &Path,
+    prompt: &str,
+    session: Option<&str>,
+    bypass_hook_trust: bool,
+    stop: Arc<Notify>,
+    sink: impl FnMut(UiEvent),
+) {
+    let mut cmd = Command::new(codex);
+    cmd.arg("exec");
+    let session = session.filter(|s| !s.is_empty());
+    if session.is_some() {
+        cmd.arg("resume");
+    }
+    cmd.args(["--json", "--skip-git-repo-check", "-c", "sandbox_mode=\"workspace-write\"", "-c", "approval_policy=\"never\""]);
+    if bypass_hook_trust {
+        cmd.arg("--dangerously-bypass-hook-trust");
+    }
+    cmd.arg("--");
+    if let Some(s) = session {
+        cmd.arg(s);
+    }
+    cmd.arg(prompt).current_dir(dir);
+    let mut parser = stream::CodexParser::default();
+    run_engine(cmd, "Codex", move |l| parser.line(l), stop, sink).await;
+}
+
+async fn run_engine(
+    mut cmd: Command,
+    label: &str,
+    mut parse: impl FnMut(&str) -> Vec<UiEvent>,
+    stop: Arc<Notify>,
+    mut sink: impl FnMut(UiEvent),
+) {
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
     let mut child = match cmd.spawn() {
         Ok(c) => c,
-        Err(e) => return sink(UiEvent::Error { message: format!("Claude Code를 실행하지 못했습니다: {e}") }),
+        Err(e) => return sink(UiEvent::Error { message: format!("{label}를 실행하지 못했습니다: {e}") }),
     };
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut stderr = child.stderr.take().unwrap();
-    let mut parser = Parser::default();
     let mut finished = false;
     loop {
         tokio::select! {
             next = lines.next_line() => match next {
                 Ok(Some(l)) => {
-                    for e in parser.line(&l) {
+                    for e in parse(&l) {
                         finished |= matches!(e, UiEvent::Done { .. });
                         sink(e);
                     }
@@ -100,7 +140,7 @@ pub async fn run_claude(
         let _ = stderr.read_to_string(&mut err).await;
         let code = status.ok().and_then(|s| s.code()).map(|c| c.to_string()).unwrap_or_else(|| "?".into());
         let tail: String = err.lines().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" / ");
-        sink(UiEvent::Error { message: format!("Claude Code가 답을 끝내지 못하고 멈췄습니다 (종료 코드 {code}). {tail}").trim().to_string() });
+        sink(UiEvent::Error { message: format!("{label}가 답을 끝내지 못하고 멈췄습니다 (종료 코드 {code}). {tail}").trim().to_string() });
     }
 }
 
@@ -112,8 +152,14 @@ async fn send_message(
     dir: String,
     prompt: String,
     session_id: Option<String>,
+    engine: Option<String>,
 ) -> Result<i64, String> {
-    let claude: PathBuf = cli::find("claude").ok_or("Claude Code를 찾지 못했습니다. 설치한 뒤 다시 확인을 눌러 주세요.")?;
+    let codex_mode = engine.as_deref() == Some("codex");
+    let exe: PathBuf = if codex_mode {
+        cli::find("codex").ok_or("Codex를 찾지 못했습니다. 설치한 뒤 다시 확인을 눌러 주세요.")?
+    } else {
+        cli::find("claude").ok_or("Claude Code를 찾지 못했습니다. 설치한 뒤 다시 확인을 눌러 주세요.")?
+    };
     if !Path::new(&dir).is_dir() {
         return Err("작업 폴더가 없습니다. 폴더를 다시 골라 주세요.".into());
     }
@@ -124,12 +170,28 @@ async fn send_message(
         since = now_secs();
         tokio::time::sleep(std::time::Duration::from_millis(1100)).await; // 같은 초에 바뀐 파일과 섞이지 않게
     }
+    // Codex: 하네스 파일이 승인된 상태(manifest 경고 없음)일 때만 hook 신뢰 우회를 붙인다
+    let mut bypass = false;
+    let mut notice = false;
+    if codex_mode && harness::installed(Path::new(&dir)) {
+        match harness::run(Path::new(&dir), &["manifest", "-q"]).await {
+            Ok((true, out)) if !out.to_lowercase().contains("warn") => bypass = true,
+            _ => notice = true,
+        }
+    }
     let stop = control.stop.clone();
     tauri::async_runtime::spawn(async move {
-        run_claude(&claude, Path::new(&dir), &prompt, session_id.as_deref(), stop, |event| {
+        let emit = |event: UiEvent| {
             let _ = app.emit("turn-event", TurnEvent { turn_id: turn_id.clone(), event });
-        })
-        .await;
+        };
+        if notice {
+            emit(UiEvent::TextBlock { message_id: "hb-notice".into(), text: "하네스 파일이 바뀌어 있어 하네스 시작 안내를 끄고 실행했어요.".into() });
+        }
+        if codex_mode {
+            run_codex(&exe, Path::new(&dir), &prompt, session_id.as_deref(), bypass, stop, emit).await;
+        } else {
+            run_claude(&exe, Path::new(&dir), &prompt, session_id.as_deref(), stop, emit).await;
+        }
     });
     Ok(since)
 }
@@ -206,11 +268,12 @@ struct SmokeConfig {
     install: Option<String>,
     /// HB_SMOKE_INTERVIEW=1 이면 설치 뒤 인터뷰 문장 + prompt(답변 묶음)를 보내고 반영 결과를 보고한다
     interview: bool,
+    engine: String,
 }
 
 #[tauri::command]
 fn smoke_config() -> Option<SmokeConfig> {
-    Some(SmokeConfig { dir: std::env::var("HB_SMOKE_DIR").ok()?, prompt: std::env::var("HB_SMOKE_PROMPT").ok()?, install: std::env::var("HB_SMOKE_INSTALL").ok(), interview: std::env::var("HB_SMOKE_INTERVIEW").is_ok_and(|v| v == "1") })
+    Some(SmokeConfig { dir: std::env::var("HB_SMOKE_DIR").ok()?, prompt: std::env::var("HB_SMOKE_PROMPT").ok()?, install: std::env::var("HB_SMOKE_INSTALL").ok(), interview: std::env::var("HB_SMOKE_INTERVIEW").is_ok_and(|v| v == "1"), engine: if std::env::var("HB_SMOKE_ENGINE").is_ok_and(|v| v == "codex") { "codex".into() } else { "claude".into() } })
 }
 
 #[tauri::command]

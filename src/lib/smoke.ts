@@ -10,6 +10,8 @@ export interface Smoke {
   install: string | null;
   /** true면 설치 뒤 "규칙 만들기" 버튼과 같은 경로로 인터뷰 문장 + prompt(답변 묶음)를 보낸다 */
   interview: boolean;
+  /** HB_SMOKE_ENGINE=codex 면 Codex로 보낸다 (기본 claude) */
+  engine: "claude" | "codex";
 }
 
 export async function smokeConfig(): Promise<Smoke | null> {

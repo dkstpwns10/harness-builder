@@ -10,6 +10,10 @@ export const ko = {
     needLogin: "로그인이 필요해요",
     loginUnknown: "설치됨 · 로그인 확인 못 함",
     notInstalled: "설치 안 됨",
+    engineHeading: "함께 일할 AI",
+    engineSoon: "준비 중",
+    engineUnavailable: "설치·로그인이 필요해요",
+    engineSwitched: (name: string) => `${name}로 바꿨어요. 새 대화로 시작해요.`,
   },
   folder: {
     heading: "작업 폴더",
@@ -25,7 +29,8 @@ export const ko = {
     newPage: "새 장 펴기",
     cols: { time: "시각", entry: "적요", changes: "바뀐 것" },
     me: "맡긴 일",
-    ai: "Claude",
+    ai: "AI",
+    answeredBy: (name: string) => `${name}의 답`,
     closing: "결산",
     working: "일하는 중",
     done: (sec: string) => `답을 마쳤어요 · ${sec}초`,
@@ -34,7 +39,7 @@ export const ko = {
     changedFiles: (n: number) => (n === 0 ? "바뀐 파일 없음" : `파일 ${n}개 바뀜`),
     toolFailed: "실패",
     emptyTitle: "무엇을 맡길까요?",
-    emptyBody: "아래 줄에 하고 싶은 일을 적으면, Claude가 이 폴더 안에서 일하고 한 일을 여기에 적어 둡니다.",
+    emptyBody: "아래 줄에 하고 싶은 일을 적으면, 고른 AI가 이 폴더 안에서 일하고 한 일을 여기에 적어 둡니다.",
     examples: [
       "원고/1화.md를 읽고 맞춤법만 고쳐 줘. 문장은 바꾸지 마.",
       "이 폴더에 어떤 파일이 있는지 표로 정리해 줘.",
@@ -73,7 +78,7 @@ export const ko = {
   },
   interview: {
     startTitle: "내 일에 맞게 규칙 만들기",
-    startBody: "Claude가 일과 지킬 것을 몇 가지 물어보고, 답에 맞춰 이 폴더의 규칙을 만들어 줘요. 몇 분이면 돼요.",
+    startBody: "함께 일할 AI가 일과 지킬 것을 몇 가지 물어보고, 답에 맞춰 이 폴더의 규칙을 만들어 줘요. 몇 분이면 돼요.",
     startButton: "규칙 만들기",
     redoTitle: "규칙 다시 다듬기",
     redoBody: "내가 정한 규칙을 Claude와 다시 이야기하며 고치거나 더할 수 있어요.",
@@ -96,12 +101,13 @@ export const ko = {
     deleted: "지움",
   },
   composer: {
-    placeholder: "Claude에게 맡길 일을 적어 주세요",
+    placeholder: "함께 일할 AI에게 맡길 일을 적어 주세요",
     send: "보내기",
     stop: "멈추기",
     hint: "Enter로 보내기 · Shift+Enter로 줄 바꿈",
     needFolder: "먼저 왼쪽에서 작업 폴더를 골라 주세요.",
     needClaude: "Claude Code를 설치하고 로그인한 뒤 ‘다시 확인’을 눌러 주세요.",
+    needCodex: "Codex를 설치하고 로그인한 뒤 ‘다시 확인’을 눌러 주세요.",
   },
   tools: {
     Read: "파일 읽음",

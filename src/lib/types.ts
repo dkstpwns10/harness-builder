@@ -57,8 +57,12 @@ export interface Change {
   change: "modified" | "created" | "deleted";
 }
 
+export type Engine = "claude" | "codex";
+
 export interface Turn {
   id: string;
+  /** 이 턴을 맡은 AI */
+  engine?: Engine;
   /** 턴 직전 checkpoint 시각 (유닉스 초). 0이면 하네스 없음 → 되돌리기 불가 */
   since?: number;
   changes?: Change[];

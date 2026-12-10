@@ -25,7 +25,7 @@
 364861807	.harness/agents/reviewer.md
 4123588429	.harness/agents/worker.md
 150890969	.harness/generated.list
-807182600	.harness/harness.toml
+2620308369	.harness/harness.toml
 2866003540	.harness/hooks/guard-bash.sh
 56176829	.harness/hooks/guard-paths.sh
 1986405226	.harness/hooks/prompt-submit.sh
@@ -76,7 +76,7 @@
 3390034787	.harness/rules/dev/r61-reuse.md
 3272326583	.harness/rules/dev/s10-forbidden.md
 124400276	.harness/rules/dev/s41-state.md
-2810628916	.harness/selftest
+1599590449	.harness/selftest
 3815614609	.harness/skills/bugfix/SKILL.md
 4087484870	.harness/skills/coding/SKILL.md
 3082954225	.harness/skills/feature/SKILL.md
@@ -96,7 +96,7 @@
 1257529992	.harness/skills/task-resume/SKILL.md
 2655025164	.harness/skills/testing/SKILL.md
 2982133454	.harness/sync
-970792135	.harness/template.lock
+3016445561	.harness/template.lock
 3614463699	.harness/templates/brief.md
 4145417435	.harness/templates/current.md
 153678230	.harness/templates/handoff.md

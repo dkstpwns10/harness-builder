@@ -206,20 +206,22 @@ printf '{"session_id":"x","source":"startup"}' | CLAUDE_PROJECT_DIR="$W" sh .har
 [ ! -s "$TMP/out" ] && ok || bad "prompt-submit hook: 출력 없음 (context에 넣지 않음)"
 grep -q '"UserPromptSubmit"' .claude/settings.json && ok || bad "generate: Claude UserPromptSubmit hook"
 grep -q '"UserPromptSubmit"' .codex/hooks.json && ok || bad "generate: Codex UserPromptSubmit hook"
-# 메인 세션 context 사용량 → 조건 규칙 (Claude 200k 기본, Codex는 기록의 창 크기)
+# 메인 세션 context 사용량 → 조건 규칙 (Claude 1M 기본, Codex는 기록의 창 크기)
 ctx() { printf '{"session_id":"x","transcript_path":"%s"}' "$1" | CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/prompt-submit.sh > "$TMP/out" 2>&1; }
 cl() { printf '{"type":"assistant","isSidechain":%s,"message":{"usage":{"input_tokens":%s,"cache_read_input_tokens":%s,"cache_creation_input_tokens":0}}}\n' "$1" "$2" "$3"; }
 { cl false 10 40000; printf '{"type":"user"}\n'; } > "$TMP/t1.jsonl"; ctx "$TMP/t1.jsonl"
 [ ! -s "$TMP/out" ] && ok || bad "context: 기준 아래면 출력 없음"
-{ cl false 10 120000; cl true 10 1000; } > "$TMP/t2.jsonl"; ctx "$TMP/t2.jsonl"
+{ cl false 10 600000; cl true 10 1000; } > "$TMP/t2.jsonl"; ctx "$TMP/t2.jsonl"
 expect_out "context 약 60%" "context: Claude 사용량 계산 (subagent 줄 제외)"
 expect_out "메인 세션이 무겁다" "context heavy: 작은 작업도 맡기라는 규칙 주입"
 refute_out "거의 찼다" "context heavy: full 규칙은 넣지 않음"
-cl false 0 170000 > "$TMP/t3.jsonl"; ctx "$TMP/t3.jsonl"
+cl false 0 850000 > "$TMP/t3.jsonl"; ctx "$TMP/t3.jsonl"
 expect_out "메인 세션이 거의 찼다" "context full: 정리·새 세션 권유 규칙 주입"
 refute_out "메인 세션이 무겁다" "context full: heavy 규칙과 겹치지 않음"
 printf '{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":150000},"model_context_window":258400}}}\n{"type":"event_msg","payload":{"type":"token_count","info":null}}\n' > "$TMP/t4.jsonl"; ctx "$TMP/t4.jsonl"
 expect_out "context 약 58% (150k / 258k" "context: Codex 기록 (창 크기는 기록 값)"
+cp .harness/harness.toml "$TMP/ctx.bak"; sed -i 's/^window = .*/window = 200000/' .harness/harness.toml; cl false 0 120000 > "$TMP/t5.jsonl"; ctx "$TMP/t5.jsonl"
+expect_out "context 약 60% (120k / 200k" "context: window 설정으로 200k 모델"; cp "$TMP/ctx.bak" .harness/harness.toml
 ctx "$TMP/없음.jsonl"; [ ! -s "$TMP/out" ] && ok || bad "context: 기록이 없으면 조용히"
 CLAUDE_PROJECT_DIR="$W" sh .harness/hooks/session-start.sh </dev/null > "$TMP/out" 2>&1
 refute_out "메인 세션이 무겁다" "context 규칙은 세션 시작 때 넣지 않음"

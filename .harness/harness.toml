@@ -25,10 +25,10 @@ checkpoint = true
 [context]
 # 메인 세션 context 사용량(%)이 기준을 넘으면 질문할 때마다 하네스가 조건 규칙을 넣는다 (prompt-submit hook).
 # heavy: 작은 작업도 worker에 맡긴다 · full: 상태를 정리하고 새 세션이나 /compact를 사용자에게 권한다 (실행은 사용자).
-# window: Claude의 context 크기(토큰). Codex는 대화 기록에 적힌 값을 쓴다. heavy = 0 이면 끈다.
+# window: Claude의 context 크기(토큰). 기본 1M 세션 기준 — 200k 모델을 쓰면 200000으로 바꾼다. Codex는 대화 기록에 적힌 값을 쓴다. heavy = 0 이면 끈다.
 heavy = 50
 full = 75
-window = 200000
+window = 1000000
 
 [codex]
 sandbox_mode = "workspace-write"

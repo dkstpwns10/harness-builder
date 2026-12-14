@@ -1,5 +1,5 @@
 ---
-name: 하네스 빌더
+name: 하네스
 platforms: [tauri]
 primary-device: desktop window 1180×780 (min 860×560)
 stack: React 19 + Vite, plain CSS (no Tailwind)
@@ -9,7 +9,7 @@ index: components-index.md
 updated: 2026-12-15
 ---
 
-# Design — 하네스 빌더
+# Design — 하네스
 
 ## Overview
 AI 도구에 익숙하지 않은 지인들이 노트북에서 자기 폴더(원고, 문서)를 열어 두고 Claude Code·Codex에게 일을 맡기는 데스크톱 앱. 맡긴 일 하나하나와 AI가 한 일·바뀐 파일을 확인하고, 되돌리고, 규칙(하네스)과 스킬을 관리한다.
@@ -75,6 +75,11 @@ Scale: xs 12 · sm 13 메타 · md 15 본문 · lg 17 구역 제목 · xl 20 대
 ## Motion
 의미 있는 전환만: 새 주문표가 레일에 걸릴 때 아래로 내려오며 등장(`--dur-base`), 진행 도장 깜빡임, 토스트 올라옴, 주문표 hover 살짝 내려감. reduced-motion이면 0.
 
+## Brand
+- 이름 **하네스**(2026-12-15 사용자 선택, 이전 "하네스 빌더"). 워드마크: Pretendard 800(`--weight-heavy`), 자간 −0.035em(`--tracking-mark`), 마크 왼쪽.
+- 마크: 서로 걸린 두 고리 — 주황(ai1, Claude Code)·청록(ai2, Codex). 위 교차점은 청록, 아래는 주황이 위. `src/components/Mark.tsx`(토큰 색), 앱 아이콘 `src-tauri/icons/`(흰 둥근 타일), `public/favicon.svg`.
+- 설치 파일 이름·식별자(productName `harness-builder`, `dev.harnessbuilder.app`)는 그대로 — 바꾸면 기존 설치와 갈라지고 한글 파일 이름은 MSI 빌드 확인이 필요.
+
 ## Icons
 글자 우선. 아이콘은 폴더·다시 확인·닫기처럼 관례가 있는 곳에만 `src/components/Icons.tsx`의 선 아이콘(1.5px).
 
@@ -98,6 +103,7 @@ Scale: xs 12 · sm 13 메타 · md 15 본문 · lg 17 구역 제목 · xl 20 대
 |---|---|---|---|
 | 2026-12-15 | A안 주문표 레일, ink-only 강조, IBM Plex KR+Condensed | 사용자 선택, 맡긴 일=주문표가 "누가 무엇을 맡겼고 끝났나"를 바로 보여 줌 | 금전출납부(장부) 세계, Pretendard |
 | 2026-12-15 | 1차(주방 주문표) 기각 → 데이트스팟 v3 언어로 전환, Pretendard | 사용자: "죄다 구림", 데이트스팟이 마음에 듦 | A안 토큰·IBM Plex |
+| 2026-12-15 | 이름 하네스 + 걸린 두 고리 마크 | 사용자: "A안 로고에 B안의 이름" | 하네스 빌더 |
 | 2026-12-15 | AI 두 색(클/코), 끝낸 일 기록·이어서 할 일 홈, 범용 예시 | 사용자: "특색이 없어졌어", 완료·이어서 할 일 표시 요청, "범용이라니까" | — |
 | 2026-12-15 | 모든 탭 내용 왼쪽 정렬(같은 여백), 위 띠 전용 토큰 | 자체 점검: 탭마다 시작선이 달랐고 다크에서 띠가 밝게 튐 | — |
 | 2026-12-15 | verify 폭 860/1180/1600 | 데스크톱 창 전용(최소 860), 터치 없음 | 기본 400/768/1366 |

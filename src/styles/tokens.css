@@ -156,6 +156,8 @@
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-bold: 600;
+  --weight-heavy: 800;     /* 워드마크 '하네스'에만 */
+  --tracking-mark: -0.035em;
 
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
   --space-6: 24px; --space-7: 32px; --space-8: 48px; --space-9: 64px; --space-10: 96px;

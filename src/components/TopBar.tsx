@@ -1,3 +1,4 @@
+import { Mark } from "./Mark";
 import { Avatar } from "./Avatar";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ko } from "../i18n/ko";
@@ -122,7 +123,7 @@ export function TopBar({ tab, onTab, clis, onRecheck, folder, folderInfo, onPick
   const missing = !!folder && !!folderInfo && !folderInfo.exists;
   return (
     <header className="topbar chrome">
-      <h1 className="topbar-title">{ko.appName}</h1>
+      <h1 className="topbar-title"><Mark size={26} />{ko.appName}</h1>
       <div className="tabs" role="tablist" aria-label="화면 고르기">
         {(["ledger", "harness", "skills"] as const).map((k) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className="tab" onClick={() => onTab(k)}>

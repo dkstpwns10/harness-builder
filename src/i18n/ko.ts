@@ -1,6 +1,6 @@
 // 화면 문자열 (한국어). 다른 언어는 같은 모양의 파일을 더한다.
 export const ko = {
-  appName: "하네스 빌더",
+  appName: "하네스",
   clis: {
     heading: "연결된 AI",
     recheck: "다시 확인",

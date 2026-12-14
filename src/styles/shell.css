@@ -7,7 +7,8 @@
 }
 .topbar-title {
   flex: none; margin-right: var(--space-4); white-space: nowrap;
-  font: var(--weight-bold) var(--text-lg) / var(--leading-lg) var(--font-sans); letter-spacing: var(--tracking-tight);
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  font: var(--weight-heavy) var(--text-lg) / var(--leading-lg) var(--font-sans); letter-spacing: var(--tracking-mark);
 }
 .topbar-gap { flex: 1; min-width: 0; }
 .topbar .tabs { flex: none; }

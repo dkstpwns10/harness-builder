@@ -1,0 +1,173 @@
+/* 하네스 빌더 토큰 — A안 "주문표 레일". 값은 이 파일에만 둔다 (B-31).
+   라이트 = 밝은 스테인리스 주방 / 다크 = 불 끈 뒤의 주방. 강조는 잉크 한 가지(누르는 것), 빨간 도장은 표시 전용. */
+:root, [data-theme="light"] {
+  color-scheme: light;
+
+  /* 바탕과 면 */
+  --color-bg: oklch(90.5% 0.006 240);          /* 스테인리스 작업대 */
+  --color-surface: oklch(99.2% 0.003 90);      /* 주문표 종이 */
+  --color-surface-2: oklch(95.6% 0.004 240);   /* 입력칸, 눌린 면 */
+  --color-rail-bg: oklch(84.5% 0.008 240);     /* 레일이 걸린 벽 */
+  --color-rail: oklch(62% 0.01 240);           /* 레일 막대 */
+
+  /* 글자 */
+  --color-text: oklch(22% 0.01 250);
+  --color-text-muted: oklch(43% 0.012 250);
+
+  /* 선 */
+  --color-border: oklch(83% 0.006 240);
+  --color-border-strong: oklch(52% 0.01 250);
+
+  /* 강조 = 잉크 (누를 수 있는 주된 것) */
+  --color-accent: oklch(25% 0.012 250);
+  --color-accent-hover: oklch(34% 0.014 250);
+  --color-accent-subtle: oklch(86.5% 0.008 250);
+  --color-on-accent: oklch(99.2% 0.003 90);
+  --color-link: oklch(25% 0.012 250);
+  --color-focus: oklch(50% 0.15 255);
+  --color-overlay: oklch(22% 0.01 250 / 0.42);
+
+  /* 위 띠 (주방 머리 선반) — 두 테마 모두 어두운 띠 */
+  --color-bar: oklch(25% 0.012 250);
+  --color-bar-hover: oklch(34% 0.014 250);
+  --color-on-bar: oklch(97% 0.004 240);
+
+  /* 상태 */
+  --color-stamp: oklch(51% 0.19 27);            /* 완료 도장 (표시 전용) */
+  --color-danger: oklch(51% 0.19 27);
+  --color-danger-subtle: oklch(95% 0.02 27);
+  --color-on-danger: oklch(99.2% 0.003 90);
+  --color-success: oklch(45% 0.11 150);
+  --color-success-subtle: oklch(95% 0.03 150);
+  --color-warning: oklch(48% 0.095 70);
+  --color-warning-subtle: oklch(95.5% 0.035 85);
+  --color-info: oklch(45% 0.12 255);
+  --color-info-subtle: oklch(95% 0.02 255);
+
+  /* 글꼴 */
+  --font-sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-num: "IBM Plex Sans Condensed", "IBM Plex Sans KR", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Menlo", "D2Coding", monospace;
+
+  /* 글자 크기와 줄 간격 */
+  --text-xs: 12px;  --leading-xs: 1.5;
+  --text-sm: 13px;  --leading-sm: 1.45;
+  --text-md: 15px;  --leading-md: 1.6;
+  --text-lg: 18px;  --leading-lg: 1.45;
+  --text-xl: 22px;  --leading-xl: 1.3;
+  --text-2xl: 28px; --leading-2xl: 1.15;
+  --leading-read: 1.7;
+  --tracking-tight: -0.015em;
+  --tracking-title: -0.02em;
+  --weight-regular: 400;
+  --weight-medium: 600;
+  --weight-bold: 700;
+
+  /* 간격 */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  --space-6: 24px; --space-7: 32px; --space-8: 48px; --space-9: 64px; --space-10: 96px;
+
+  /* 크기 */
+  --control-h-sm: 32px; --control-h-md: 36px; --control-h-lg: 44px;
+  --touch-min: 44px;
+  --icon-sm: 14px; --icon-md: 18px;
+  --bar-h: 52px;              /* 위 띠 */
+  --ticket-w: 176px;          /* 주문표 한 장 */
+  --ticket-head: 10px;        /* 주문표 머리 띠 */
+  --rail-h: 6px;
+  --side-w: 300px;            /* 오른쪽 칸 */
+  --read-max: 720px;          /* 읽는 글 폭 */
+
+  /* 모서리와 그림자 */
+  --radius-sm: 3px; --radius-md: 6px; --radius-lg: 10px; --radius-full: 999px;
+  --shadow-1: 0 1px 2px oklch(22% 0.01 250 / 0.16);
+  --shadow-2: 0 4px 14px oklch(22% 0.01 250 / 0.16), 0 1px 3px oklch(22% 0.01 250 / 0.12);
+  --shadow-3: 0 12px 30px oklch(22% 0.01 250 / 0.22), 0 2px 6px oklch(22% 0.01 250 / 0.12);
+
+  /* 움직임 */
+  --dur-fast: 120ms; --dur-base: 200ms; --dur-slow: 320ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.45, 0, 0.25, 1);
+
+  /* 층 */
+  --z-sticky: 10; --z-dropdown: 20; --z-sheet: 30; --z-modal: 40; --z-toast: 50; --z-tooltip: 60;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --color-bg: oklch(19.5% 0.008 240);
+    --color-surface: oklch(25% 0.008 240);
+    --color-surface-2: oklch(22.5% 0.008 240);
+    --color-rail-bg: oklch(16.5% 0.008 240);
+    --color-rail: oklch(46% 0.01 240);
+    --color-text: oklch(93.5% 0.006 240);
+    --color-text-muted: oklch(71% 0.01 240);
+    --color-border: oklch(32% 0.008 240);
+    --color-border-strong: oklch(56% 0.01 240);
+    --color-accent: oklch(91% 0.006 240);
+    --color-accent-hover: oklch(83% 0.008 240);
+    --color-accent-subtle: oklch(33% 0.01 240);
+    --color-on-accent: oklch(20% 0.01 250);
+    --color-link: oklch(91% 0.006 240);
+    --color-focus: oklch(72% 0.13 255);
+    --color-overlay: oklch(8% 0.005 250 / 0.6);
+    --color-bar: oklch(14.5% 0.008 240);
+    --color-bar-hover: oklch(24% 0.01 240);
+    --color-on-bar: oklch(92% 0.006 240);
+    --color-stamp: oklch(70% 0.15 27);
+    --color-danger: oklch(70% 0.15 27);
+    --color-danger-subtle: oklch(28% 0.05 27);
+    --color-on-danger: oklch(18% 0.01 27);
+    --color-success: oklch(74% 0.12 150);
+    --color-success-subtle: oklch(27% 0.04 150);
+    --color-warning: oklch(80% 0.12 80);
+    --color-warning-subtle: oklch(28% 0.04 80);
+    --color-info: oklch(74% 0.11 255);
+    --color-info-subtle: oklch(27% 0.04 255);
+    --leading-md: 1.65;
+    --shadow-1: none;
+    --shadow-2: 0 0 0 1px oklch(36% 0.01 240);
+    --shadow-3: 0 0 0 1px oklch(38% 0.01 240);
+  }
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: oklch(19.5% 0.008 240);
+  --color-surface: oklch(25% 0.008 240);
+  --color-surface-2: oklch(22.5% 0.008 240);
+  --color-rail-bg: oklch(16.5% 0.008 240);
+  --color-rail: oklch(46% 0.01 240);
+  --color-text: oklch(93.5% 0.006 240);
+  --color-text-muted: oklch(71% 0.01 240);
+  --color-border: oklch(32% 0.008 240);
+  --color-border-strong: oklch(56% 0.01 240);
+  --color-accent: oklch(91% 0.006 240);
+  --color-accent-hover: oklch(83% 0.008 240);
+  --color-accent-subtle: oklch(33% 0.01 240);
+  --color-on-accent: oklch(20% 0.01 250);
+  --color-link: oklch(91% 0.006 240);
+  --color-focus: oklch(72% 0.13 255);
+  --color-overlay: oklch(8% 0.005 250 / 0.6);
+  --color-bar: oklch(14.5% 0.008 240);
+  --color-bar-hover: oklch(24% 0.01 240);
+  --color-on-bar: oklch(92% 0.006 240);
+  --color-stamp: oklch(70% 0.15 27);
+  --color-danger: oklch(70% 0.15 27);
+  --color-danger-subtle: oklch(28% 0.05 27);
+  --color-on-danger: oklch(18% 0.01 27);
+  --color-success: oklch(74% 0.12 150);
+  --color-success-subtle: oklch(27% 0.04 150);
+  --color-warning: oklch(80% 0.12 80);
+  --color-warning-subtle: oklch(28% 0.04 80);
+  --color-info: oklch(74% 0.11 255);
+  --color-info-subtle: oklch(27% 0.04 255);
+  --leading-md: 1.65;
+  --shadow-1: none;
+  --shadow-2: 0 0 0 1px oklch(36% 0.01 240);
+  --shadow-3: 0 0 0 1px oklch(38% 0.01 240);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }
+}

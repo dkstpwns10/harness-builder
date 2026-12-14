@@ -17,3 +17,4 @@ src-tauri/binaries/
 
 # 빌드 산출물
 *.tsbuildinfo
+.design/verify/

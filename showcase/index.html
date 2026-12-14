@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>하네스 빌더 부품 시연</title>
+<script type="module">
+import "@fontsource/ibm-plex-sans-kr/400.css"; import "@fontsource/ibm-plex-sans-kr/600.css"; import "@fontsource/ibm-plex-sans-kr/700.css";
+import "@fontsource/ibm-plex-sans-condensed/600.css"; import "@fontsource/ibm-plex-sans-condensed/700.css";
+import "../src/styles/tokens.css"; import "../src/styles/ui.css";
+</script>
+<style>
+  /* showcase chrome — tokens only */
+  body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); word-break: keep-all; }
+  .sc-bar { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; gap: var(--space-2); align-items: center;
+    padding: var(--space-3) var(--space-5); background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
+  .sc-bar button { min-height: 44px; min-width: 44px; }  /* chrome must pass G-02 even before project CSS loads */
+  .sc-bar h1 { font-size: var(--text-lg); margin: 0 auto 0 0; }
+  .sc-cols { display: grid; grid-template-columns: 1fr 1fr; }
+  .sc-cols[data-view="light"] > [data-theme="dark"], .sc-cols[data-view="dark"] > [data-theme="light"] { display: none; }
+  .sc-cols[data-view="light"], .sc-cols[data-view="dark"] { grid-template-columns: 1fr; }
+  @media (max-width: 1100px) { .sc-cols { grid-template-columns: 1fr; } }
+  .sc-col { background: var(--color-bg); color: var(--color-text); padding: var(--space-6) var(--space-5); min-width: 0; }
+  .sc-col > h2 { font-size: var(--text-sm); color: var(--color-text-muted); margin: 0 0 var(--space-6); }
+  section { margin-bottom: var(--space-9); }
+  section > h3 { font-size: var(--text-xl); margin: 0 0 var(--space-4); }
+  .sc-block { padding: var(--space-5) 0; border-top: 1px solid var(--color-border); }
+  .sc-block > h4 { font-size: var(--text-md); margin: 0 0 var(--space-3); }
+  .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-8) * 3), 1fr)); gap: var(--space-4); align-items: start; }
+  .sc-state { display: grid; gap: var(--space-2); min-width: 0; }
+  .sc-state > small { color: var(--color-text-muted); font-size: var(--text-xs); }
+  .sc-swatch { height: var(--space-8); border-radius: var(--radius-sm); border: 1px solid var(--color-border); }
+  .sc-ratio { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="sc-bar">
+  <h1>하네스 빌더 부품 시연</h1>
+  <button class="btn" data-view-btn="both" aria-pressed="true">둘 다</button>
+  <button class="btn" data-view-btn="light" aria-pressed="false">라이트</button>
+  <button class="btn" data-view-btn="dark" aria-pressed="false">다크</button>
+</div>
+<div class="sc-cols" id="cols"></div>
+<template id="catalog">
+<section><h3>색</h3>
+  <div class="sc-grid" data-swatches="--color-bg --color-surface --color-surface-2 --color-rail-bg --color-rail --color-text --color-text-muted --color-border --color-border-strong --color-accent --color-accent-subtle --color-on-accent --color-focus --color-stamp --color-danger --color-danger-subtle --color-success --color-success-subtle --color-warning --color-warning-subtle --color-info --color-info-subtle"
+    data-pairs="--color-text/--color-bg --color-text-muted/--color-bg --color-text-muted/--color-surface --color-text-muted/--color-rail-bg --color-on-accent/--color-accent --color-stamp/--color-surface --color-danger/--color-danger-subtle --color-warning/--color-warning-subtle --color-success/--color-success-subtle --color-border-strong/--color-surface --color-focus/--color-surface"></div>
+</section>
+<section><h3>글자</h3>
+  <div class="sc-block"><p style="font-size:var(--text-2xl);line-height:var(--leading-2xl);font-family:var(--font-num);font-weight:var(--weight-bold)">#12 · 2,840자 · 41초</p><small class="muted">2xl · 숫자 Condensed</small></div>
+  <div class="sc-block"><p style="font-size:var(--text-xl);line-height:var(--leading-xl);font-weight:var(--weight-bold);letter-spacing:var(--tracking-title)">등장인물 표를 설정집.md에 정리하고 이름 표기가 다른 곳을 알려 줘</p><small class="muted">xl · 제목 (줄바꿈 확인)</small></div>
+  <div class="sc-block"><p style="font-size:var(--text-lg);line-height:var(--leading-lg);font-weight:var(--weight-medium)">Claude Code가 2026년 12월 15일 오후 2:19에 파일 3개를 고쳤어요</p><small class="muted">lg</small></div>
+  <div class="sc-block"><p style="max-width:var(--read-max);line-height:var(--leading-read)">설정집.md 맨 아래에 등장인물 표(이름, 나이, 능력, 첫 등장 회차)를 만들었어요. 인물은 9명이에요. 원고와 표기가 다른 곳이 2군데 있어요. 2화 14문단의 ‘한서윤’은 설정집에 ‘한서연’으로 적혀 있어요. 어느 쪽이 맞는지 알려 주시면 고칠게요.</p><small class="muted">md · 읽는 글</small></div>
+  <div class="sc-block"><p style="font-size:var(--text-sm)">원고/1화.md · 파일 고침 · Codex 0.169.0</p><small class="muted">sm</small></div>
+  <div class="sc-block"><p style="font-size:var(--text-xs)">오후 2:19 · 하네스 0.3.0 설치됨</p><small class="muted">xs</small></div>
+</section>
+<section><h3>부품</h3>
+  <div class="sc-block"><h4>버튼</h4><div class="sc-grid">
+    <div class="sc-state"><button class="btn btn-primary">주문표 걸기</button><small>주 버튼</small></div>
+    <div class="sc-state"><button class="btn btn-primary is-hover">주문표 걸기</button><small>hover</small></div>
+    <div class="sc-state"><button class="btn btn-primary is-focus">주문표 걸기</button><small>focus</small></div>
+    <div class="sc-state"><button class="btn btn-primary is-loading">보내는 중</button><small>loading</small></div>
+    <div class="sc-state"><button class="btn btn-primary" disabled>주문표 걸기</button><small>disabled</small></div>
+    <div class="sc-state"><button class="btn">이번 답 되돌리기</button><small>보조</small></div>
+    <div class="sc-state"><button class="btn is-hover">이번 답 되돌리기</button><small>hover</small></div>
+    <div class="sc-state"><button class="btn btn-quiet">나중에</button><small>조용한</small></div>
+    <div class="sc-state"><button class="btn btn-danger">스킬 지우기</button><small>위험</small></div>
+    <div class="sc-state"><button class="btn btn-sm">펼쳐 보기</button><small>작은</small></div>
+    <div class="sc-state"><button class="btn btn-lg btn-primary">하네스 설치하기</button><small>큰</small></div>
+    <div class="sc-state"><button class="link">폴더 바꾸기</button><small>링크</small></div>
+  </div></div>
+  <div class="sc-block"><h4>입력</h4><div class="sc-grid">
+    <div class="sc-state field"><label class="field-label" for="f1">규칙 이름</label><input class="input" id="f1" value="원고 파일은 지우지 않는다"><small>filled</small></div>
+    <div class="sc-state field"><label class="field-label" for="f2">GitHub 주소</label><input class="input is-focus" id="f2" placeholder="예: anthropics/skills"><span class="field-help">저장소 주소나 owner/이름</span><small>focus + 도움말</small></div>
+    <div class="sc-state field"><label class="field-label" for="f3">GitHub 주소</label><input class="input" id="f3" aria-invalid="true" value="anthropics skills"><span class="field-error">주소 모양이 달라요. owner/이름으로 적어 주세요.</span><small>error</small></div>
+    <div class="sc-state field"><label class="field-label" for="f4">작업 폴더</label><input class="input" id="f4" readonly value="/Users/me/문서/원고-염동력"><small>read-only</small></div>
+    <div class="sc-state field"><label class="field-label" for="f5">규칙 내용</label><textarea class="textarea" id="f5">AI는 원고/ 폴더의 파일을 지우지 않는다.</textarea><small>textarea</small></div>
+  </div></div>
+  <div class="sc-block"><h4>고르기</h4><div class="sc-grid">
+    <div class="sc-state"><label class="radio"><input type="radio" checked><span>Claude Code<span class="sub">준비됨 · 2.1.33</span></span></label><small>radio on</small></div>
+    <div class="sc-state"><label class="radio"><input type="radio"><span>Codex<span class="sub">로그인이 필요해요</span></span></label><small>radio off</small></div>
+    <div class="sc-state"><label class="check"><input type="checkbox" checked><span>원본 보관</span></label><small>check</small></div>
+    <div class="sc-state"><label class="switch"><input type="checkbox" checked><span>규칙 켜짐</span></label><small>switch on</small></div>
+    <div class="sc-state"><label class="switch"><input type="checkbox"><span>규칙 꺼짐</span></label><small>switch off</small></div>
+  </div></div>
+  <div class="sc-block"><h4>도장·표시등</h4><div class="sc-grid">
+    <div class="sc-state"><span class="stamp stamp-done">완료</span><small>완료</small></div>
+    <div class="sc-state"><span class="stamp stamp-run">일하는 중</span><small>진행</small></div>
+    <div class="sc-state"><span class="stamp stamp-fail">못 끝냄</span><small>실패</small></div>
+    <div class="sc-state"><span class="stamp stamp-ok">✓ 점검 통과</span><small>통과</small></div>
+    <div class="sc-state"><span class="stamp stamp-warn">주의</span><small>주의</small></div>
+    <div class="sc-state"><span class="stamp stamp-idle">비어 있음</span><small>대기</small></div>
+    <div class="sc-state"><span class="lamp">Claude Code 준비됨</span><small>연결</small></div>
+    <div class="sc-state"><span class="lamp off">Codex 로그인 필요</span><small>꺼짐</small></div>
+  </div></div>
+  <div class="sc-block"><h4>주문표</h4><div style="display:flex;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-3);background:var(--color-rail-bg)">
+    <button class="ticket"><span><span class="no">#1</span> <span class="when">오후 2:04</span></span><span class="stamp stamp-done">완료</span><span class="ask">원고/1화.md 맞춤법만 고쳐 줘. 문장은 바꾸지 마.</span></button>
+    <button class="ticket" aria-current="true"><span><span class="no">#3</span> <span class="when">오후 2:19</span></span><span class="stamp stamp-done">완료</span><span class="ask">등장인물 표를 설정집.md에 정리하고, 이름 표기가 원고와 다른 곳을 알려 줘</span></button>
+    <button class="ticket"><span><span class="no">#4</span> <span class="when">오후 2:26</span></span><span class="stamp stamp-run">진행</span><span class="ask">3화 초안의 분량을 5,000자 안팎으로 줄여 줘</span></button>
+    <button class="ticket is-focus"><span><span class="no">#5</span> <span class="when">오후 2:31</span></span><span class="stamp stamp-fail">못 끝냄</span><span class="ask">인터넷에서 자료를 찾아 줘</span></button>
+  </div></div>
+  <div class="sc-block"><h4>목록 줄</h4>
+    <div class="row"><span class="grow ellipsis">설정집.md</span><span class="stamp">고침</span></div>
+    <button class="row" aria-selected="true"><span class="grow ellipsis">원고/아주아주긴폴더이름/제12화-최종-진짜최종-수정본-2026-12-15.md</span><span class="stamp">새로 만듦</span></button>
+    <div class="row is-disabled"><span class="grow">비밀 파일 읽기·수정 금지</span><span class="muted">꺼짐</span></div>
+  </div>
+  <div class="sc-block"><h4>위 띠 탭</h4><div style="background:var(--color-accent);color:var(--color-on-accent);padding:var(--space-2)"><div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="true">맡긴 일</button><button class="tab" role="tab">하네스</button><button class="tab" role="tab">스킬</button></div></div></div>
+  <div class="sc-block"><h4>알림</h4><div class="sc-grid">
+    <div class="sc-state"><div class="toast" style="animation:none"><span class="grow">되돌렸어요 · 파일 1개를 이 답 전으로</span></div><small>성공</small></div>
+    <div class="sc-state"><div class="toast toast-error" style="animation:none"><span class="grow">되돌리지 못했어요</span><button class="link">다시 하기</button></div><small>오류 + 행동</small></div>
+    <div class="sc-state"><div class="notice notice-warn"><span class="grow">Codex는 이 폴더를 아직 믿지 않아요. 등록하면 하네스 규칙을 모두 따라요.</span></div><small>안내 (주의)</small></div>
+    <div class="sc-state"><div class="notice notice-error"><span class="grow">폴더를 찾을 수 없어요. 다시 골라 주세요.</span></div><small>오류</small></div>
+  </div></div>
+  <div class="sc-block"><h4>대화상자</h4><div class="dialog" role="dialog" aria-labelledby="dl1"><h2 id="dl1">이번 답을 되돌릴까요?</h2><p>설정집.md 1개를 #3 전 상태로 돌려요. 그 뒤에 직접 고친 내용도 함께 사라져요.</p><div class="actions"><button class="btn btn-quiet">그만두기</button><button class="btn btn-primary">되돌리기</button></div></div></div>
+</section>
+<section><h3>상태</h3>
+  <div class="sc-block"><h4>비어 있음</h4><div class="empty"><h2>무엇을 맡길까요?</h2><p>아래 칸에 할 일을 적으면 주문표로 걸리고, AI가 이 폴더 안에서 한 일이 여기에 적혀요.</p><button class="btn">이 문장으로 시작: 이 폴더에 어떤 파일이 있는지 표로 정리해 줘</button></div></div>
+  <div class="sc-block"><h4>불러오는 중</h4><div style="display:grid;gap:var(--space-2);max-width:var(--read-max)"><span class="skeleton" style="width:40%"></span><span class="skeleton"></span><span class="skeleton" style="width:85%"></span></div></div>
+  <div class="sc-block"><h4>오류</h4><div class="notice notice-error"><span class="grow">Claude Code가 답하지 못했어요. 로그인이 풀렸을 수 있어요.</span><button class="btn btn-sm">다시 확인</button></div></div>
+</section>
+</template>
+<script type="module">
+  const tpl = document.getElementById('catalog'), cols = document.getElementById('cols');
+  for (const theme of ['light', 'dark']) {
+    const col = document.createElement('div');
+    col.className = 'sc-col'; col.dataset.theme = theme;
+    col.innerHTML = `<h2>${theme === 'light' ? '라이트' : '다크'}</h2>`;
+    col.append(tpl.content.cloneNode(true));
+    cols.append(col);
+  }
+  document.querySelectorAll('[data-view-btn]').forEach((b) => b.addEventListener('click', () => {
+    cols.dataset.view = b.dataset.viewBtn;
+    document.querySelectorAll('[data-view-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  }));
+  // Measure colors through a canvas so any CSS color syntax (oklch, color-mix) resolves to sRGB.
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgb = (css) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = css; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+  const lum = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  document.querySelectorAll('[data-swatches]').forEach((grid) => {
+    const cs = getComputedStyle(grid);
+    for (const name of grid.dataset.swatches.split(/\s+/)) {
+      const v = cs.getPropertyValue(name).trim(); if (!v) continue;
+      const d = document.createElement('div'); d.className = 'sc-state';
+      d.innerHTML = `<div class="sc-swatch"></div><small></small>`;
+      d.firstChild.style.background = `var(${name})`; d.lastChild.textContent = name.replace('--color-', '');
+      grid.append(d);
+    }
+    const pg = document.createElement('div'); pg.className = 'sc-grid'; pg.style.marginTop = 'var(--space-4)'; grid.after(pg);
+    for (const pair of (grid.dataset.pairs || '').split(/\s+/).filter(Boolean)) {
+      const [f, b] = pair.split('/'), fv = cs.getPropertyValue(f).trim(), bv = cs.getPropertyValue(b).trim();
+      if (!fv || !bv) continue;
+      const r = ratio(rgb(fv), rgb(bv)), min = /border|focus/.test(f) ? 3 : 4.5;
+      const d = document.createElement('div'); d.className = 'sc-state';
+      d.innerHTML = `<small class="sc-ratio"></small>`;
+      d.firstChild.textContent = `${f.replace('--color-', '')} / ${b.replace('--color-', '')} ${r.toFixed(2)}:1 ${r >= min ? '' : '— 기준 미달'}`;
+      pg.append(d);
+    }
+  });
+</script>
+</body>
+</html>

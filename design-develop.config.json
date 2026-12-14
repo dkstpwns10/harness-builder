@@ -1,0 +1,8 @@
+{
+  "tokens": ["src/styles/tokens.css"],
+  "ignore": ["src/styles/legacy-*.css"],
+  "verify": {
+    "widths": [860, 1180, 1600], "themes": ["light", "dark"],
+    "theme": { "attr": "data-theme", "light": "light", "dark": "dark", "on": "html" }
+  }
+}

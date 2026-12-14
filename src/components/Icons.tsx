@@ -18,3 +18,6 @@ export const IconStop = (p: SVGProps<SVGSVGElement>) => (
 export const IconPage = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}><path d="M6.5 3.5h8l3.5 3.5v13.5h-11.5z" /><path d="M14.5 3.5V7H18" /><path d="M9.5 12.5h5M12 10v5" /></svg>
 );
+export const IconClose = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}><path d="M6 6l12 12M18 6 6 18" /></svg>
+);

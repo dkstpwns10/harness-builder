@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ko } from "../i18n/ko";
+import "../styles/skills.css";
 import {
   skillAiSummary,
   skillCheckUpdate,
@@ -18,7 +19,8 @@ const s = ko.skills;
 const lastLine = (e: unknown) => String(e).trim().split("\n").filter(Boolean).pop() ?? "";
 
 function BadgeMark({ badge }: { badge: Badge }) {
-  return <span className={`badge badge-${badge}`}>{s.badge[badge]}</span>;
+  const cls = badge === "safe" ? "stamp-ok" : badge === "caution" ? "stamp-warn" : "stamp-fail";
+  return <span className={`stamp ${cls}`}>{s.badge[badge]}</span>;
 }
 
 interface Target {
@@ -72,8 +74,8 @@ function Detail({ target, folder, engine, onInstalled }: { target: Target; folde
     };
   }, [target.source, target.path, target.commit, askAi]);
 
-  if (err) return <div className="skill-detail"><p className="sheet-error">{err}</p></div>;
-  if (!insp) return <div className="skill-detail"><p className="rule-detail">{s.inspecting}</p></div>;
+  if (err) return <div className="skill-detail"><p className="notice notice-error" role="alert">{err}</p></div>;
+  if (!insp) return <div className="skill-detail"><p className="muted">{s.inspecting}</p></div>;
 
   const install = async () => {
     setBusy(true);
@@ -112,13 +114,13 @@ function Detail({ target, folder, engine, onInstalled }: { target: Target; folde
             <dt>{s.careful}</dt><dd>{ai.careful}</dd>
           </dl>
         )}
-        {aiState === "loading" && <p className="rule-detail">{s.aiLoading}</p>}
+        {aiState === "loading" && <p className="muted">{s.aiLoading}</p>}
         {aiState === "failed" && (
-          <p className="rule-detail">
-            {aiErr} <button className="link-btn" onClick={askAi}>{s.aiRetry}</button>
+          <p className="muted">
+            {aiErr} <button className="link" onClick={askAi}>{s.aiRetry}</button>
           </p>
         )}
-        {ai && <p className="rule-detail">{s.aiNote}</p>}
+        {ai && <p className="muted">{s.aiNote}</p>}
       </div>
 
       <details className="skill-files">
@@ -126,7 +128,7 @@ function Detail({ target, folder, engine, onInstalled }: { target: Target; folde
         <ul>
           {insp.files.map((f) => (
             <li key={f.path}>
-              {f.path} {f.script && <span className="skill-script">{s.script}</span>}
+              {f.path} {f.script && <span className="stamp stamp-warn">{s.script}</span>}
             </li>
           ))}
         </ul>
@@ -157,24 +159,24 @@ function Detail({ target, folder, engine, onInstalled }: { target: Target; folde
       )}
 
       {done ? (
-        <p className="rule-ok">{target.replace ? s.updated : s.done}</p>
+        <p className="notice notice-ok">{target.replace ? s.updated : s.done}</p>
       ) : !insp.canInstall ? (
-        <p className="sheet-error">{s.dangerNoInstall}</p>
+        <p className="notice notice-error" role="alert">{s.dangerNoInstall}</p>
       ) : (
         <div className="skill-consent">
-          <label className="pack-check">
+          <label className="check">
             <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} disabled={busy} />
             {s.consent}
           </label>
-          {target.replace && <p className="rule-detail">{s.replaceNote}</p>}
-          <div className="sheet-actions">
-            <button className="primary-btn" disabled={!agree || busy} onClick={install}>
+          {target.replace && <p className="muted">{s.replaceNote}</p>}
+          <div className="skill-actions">
+            <button className="btn btn-primary" disabled={!agree || busy} onClick={install}>
               {busy ? s.installing : target.replace ? s.replace : s.install}
             </button>
           </div>
         </div>
       )}
-      {err && <p className="sheet-error">{err}</p>}
+      {err && <p className="notice notice-error" role="alert">{err}</p>}
     </div>
   );
 }
@@ -198,18 +200,18 @@ function InstalledRow({ it, folder, engine, onChanged }: { it: InstalledSkill; f
   };
 
   return (
-    <li className={`skill-row${it.off ? " is-off" : ""}`}>
+    <li className={`skill${it.off ? " is-off" : ""}`}>
       <div className="skill-line">
-        <span className="rule-title">{it.name}</span>
+        <span className="skill-name">{it.name}</span>
         <BadgeMark badge={it.badge} />
-        <span className="rule-detail">{it.off ? s.installedOff : s.installedOn} · {s.installedAt(it.installedAt)}{!it.present && ` · ${s.missing}`}</span>
+        <span className="muted">{it.off ? s.installedOff : s.installedOn} · {s.installedAt(it.installedAt)}{!it.present && ` · ${s.missing}`}</span>
       </div>
-      <div className="sheet-actions skill-actions">
-        <button className="ghost-btn" disabled={busy} onClick={() => run(async () => { await skillToggle(folder, it.name, it.off); await onChanged(); })}>
+      <div className="skill-actions">
+        <button className="btn btn-quiet btn-sm" disabled={busy} onClick={() => run(async () => { await skillToggle(folder, it.name, it.off); await onChanged(); })}>
           {it.off ? s.turnOn : s.turnOff}
         </button>
         <button
-          className="ghost-btn"
+          className="btn btn-quiet btn-sm"
           disabled={busy}
           onClick={() =>
             run(async () => {
@@ -221,9 +223,9 @@ function InstalledRow({ it, folder, engine, onChanged }: { it: InstalledSkill; f
         >
           {busy ? s.checking : s.checkUpdate}
         </button>
-        {upd && !open && <button className="primary-btn" onClick={() => setOpen(true)}>{s.hasUpdate} — {s.recheck}</button>}
+        {upd && !open && <button className="btn btn-primary" onClick={() => setOpen(true)}>{s.hasUpdate} — {s.recheck}</button>}
       </div>
-      {msg && <p className={msg.ok ? "rule-ok" : "sheet-error"}>{msg.text}</p>}
+      {msg && <p className={msg.ok ? "notice notice-ok" : "notice notice-error"}>{msg.text}</p>}
       {open && upd && (
         <Detail
           target={{ source: it.source, path: it.path, name: it.name, commit: upd.commit, replace: true }}
@@ -274,8 +276,8 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
     if (folder && harnessInstalled) load(false);
   }, [folder, harnessInstalled, load]);
 
-  if (!folder) return <div className="panel"><p className="sheet-body">{s.needFolder}</p></div>;
-  if (!harnessInstalled) return <div className="panel"><p className="sheet-body">{s.needHarness}</p></div>;
+  if (!folder) return <div className="skills-panel"><div className="empty"><p>{s.needFolder}</p></div></div>;
+  if (!harnessInstalled) return <div className="skills-panel"><div className="empty"><p>{s.needHarness}</p></div></div>;
 
   const changed = async () => {
     await load(false);
@@ -311,31 +313,31 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
   };
 
   return (
-    <div className="panel">
-      <p className="sheet-body skills-intro">{s.intro}</p>
+    <div className="skills-panel">
+      <p className="skills-intro">{s.intro}</p>
 
-      <section className="sheet" aria-labelledby="sk-find">
-        <h3 id="sk-find">{s.findTitle}</h3>
-        <p className="sheet-body">{s.findBody}</p>
-        <div className="sheet-actions">
-          <button className={recs ? "ghost-btn" : "primary-btn"} onClick={find} disabled={recBusy}>
+      <section className="skills-sec" aria-labelledby="sk-find">
+        <div className="section-head"><h2 id="sk-find">{s.findTitle}</h2></div>
+        <p className="skills-text">{s.findBody}</p>
+        <div className="skill-actions">
+          <button className={recs ? "btn btn-quiet" : "btn btn-primary"} onClick={find} disabled={recBusy}>
             {recBusy ? s.finding : recs ? s.findAgain : s.findButton}
           </button>
         </div>
-        {recErr && <p className="sheet-error">{recErr}</p>}
+        {recErr && <p className="notice notice-error" role="alert">{recErr}</p>}
         {recs && (
           <ul className="skill-list">
-            <li className="skill-subhead">{s.recTitle}</li>
+            <li className="skill-subhead" aria-hidden="true">{s.recTitle}</li>
             {recs.map((r) => {
               const key = `rec|${r.source}|${r.name}`;
               return (
-                <li key={key} className="skill-row">
+                <li key={key} className="skill">
                   <div className="skill-line">
-                    <span className="rule-title">{r.name}</span>
-                    <span className={`fit fit-${r.fit}`} title={s.fit[r.fit]}>{s.fit[r.fit]}</span>
-                    <button className="link-btn" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? s.close : s.details}</button>
+                    <span className="skill-name">{r.name}</span>
+                    <span className={`stamp ${r.fit >= 3 ? "stamp-ok" : "stamp-idle"}`}>{s.fit[r.fit]}</span>
+                    <button className="link" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? s.close : s.details}</button>
                   </div>
-                  <p className="rule-detail skill-desc">{r.why}</p>
+                  <p className="muted skill-desc">{r.why}</p>
                   {open === key && (
                     <Detail target={{ source: r.source, path: pathOf(r.source, r.name), name: r.name, commit: commitOf(r.source), why: r.why }} folder={folder} engine={engine} onInstalled={changed} />
                   )}
@@ -346,12 +348,11 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
         )}
       </section>
 
-      <section className="level level-mine" aria-labelledby="sk-inst">
-        <header className="level-head">
-          <span className="level-mark" aria-hidden>내</span>
-          <h4 id="sk-inst">{s.installedTitle}</h4>
-          <p>{installed.length === 0 ? s.installedNone : ""}</p>
-        </header>
+      <section className="skills-sec" aria-labelledby="sk-inst">
+        <div className="section-head">
+          <h2 id="sk-inst">{s.installedTitle}</h2>
+        </div>
+        {installed.length === 0 && <p className="muted">{s.installedNone}</p>}
         {installed.length > 0 && (
           <ul className="skill-list">
             {installed.map((it) => (
@@ -361,46 +362,52 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
         )}
       </section>
 
-      <div className="rules-head">
-        <h3>{s.sourcesTitle}</h3>
-        <button className="link-btn" onClick={() => load(true)}>{s.refresh}</button>
+      <div className="section-head">
+        <h2>{s.sourcesTitle}</h2>
+        <span className="aside"><button className="link" onClick={() => load(true)}>{s.refresh}</button></span>
       </div>
-      {listing === null && <p className="rule-detail">{s.loading}</p>}
+      {listing === null && (
+        <div role="status" aria-label={s.loading}>
+          <div className="skeleton skill-skel" /><div className="skeleton skill-skel" /><div className="skeleton skill-skel" />
+        </div>
+      )}
       {listing?.map((l) => (
-        <section key={l.source.id || "err"} className="level" aria-label={l.source.repo}>
-          <header className="level-head">
-            <span className="level-mark" aria-hidden>{l.source.official ? "공" : "내"}</span>
-            <h4>{l.source.official ? s.officialName : l.source.id || s.sourcesTitle} {l.source.official && <span className="skill-script" title={l.source.id}>{s.official}</span>}</h4>
-            <p>
+        <section key={l.source.id || "err"} className="skill-source" aria-label={l.source.repo}>
+          <header className="skill-source-head">
+            <h4>{l.source.official ? s.officialName : l.source.id || s.sourcesTitle}</h4>
+            {l.source.official && <span className="stamp stamp-idle" title={l.source.id}>{s.official}</span>}
+            <p className="skill-source-act">
               {!l.source.official && l.source.id && (
                 confirmRm === l.source.id ? (
-                  <span className="rule-confirm-inline">
+                  <span className="skill-confirm">
                     {s.removeConfirm}{" "}
-                    <button className="link-btn" onClick={async () => { await skillSourceRemove(l.source.id); setConfirmRm(null); await load(false); }}>{s.removeYes}</button>{" "}
-                    <button className="link-btn" onClick={() => setConfirmRm(null)}>{s.removeNo}</button>
+                    <button className="link" onClick={async () => { await skillSourceRemove(l.source.id); setConfirmRm(null); await load(false); }}>{s.removeYes}</button>{" "}
+                    <button className="link" onClick={() => setConfirmRm(null)}>{s.removeNo}</button>
                   </span>
                 ) : (
-                  <button className="link-btn" onClick={() => setConfirmRm(l.source.id)}>{s.removeSource}</button>
+                  <button className="link" onClick={() => setConfirmRm(l.source.id)}>{s.removeSource}</button>
                 )
               )}
             </p>
           </header>
           {l.error ? (
-            <p className="sheet-error skill-err">{l.error}</p>
+            <div className="notice notice-error skill-err" role="alert">
+              <span>{l.error}</span> <button className="link" onClick={() => load(true)}>{s.refresh}</button>
+            </div>
           ) : l.skills.length === 0 ? (
-            <p className="rule-detail skill-err">{s.none}</p>
+            <p className="muted skill-err">{s.none}</p>
           ) : (
             <ul className="skill-list">
               {l.skills.map((k) => {
                 const key = `${l.source.id}|${k.name}`;
                 return (
-                  <li key={key} className="skill-row">
+                  <li key={key} className="skill">
                     <div className="skill-line">
-                      <span className="rule-title">{k.name}</span>
-                      {k.installed && <span className="skill-installed">{s.installedTag}</span>}
-                      <button className="link-btn" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? s.close : s.details}</button>
+                      <span className="skill-name">{k.name}</span>
+                      {k.installed && <span className="stamp stamp-ok">{s.installedTag}</span>}
+                      <button className="link" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? s.close : s.details}</button>
                     </div>
-                    <p className="rule-detail skill-desc" lang="en">{k.description || s.noDescription}</p>
+                    <p className="muted skill-desc" lang="en">{k.description || s.noDescription}</p>
                     {open === key && <Detail target={{ source: l.source.id, path: k.path, name: k.name, commit: l.commit }} folder={folder} engine={engine} onInstalled={changed} />}
                   </li>
                 );
@@ -410,9 +417,9 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
         </section>
       ))}
 
-      <section className="sheet" aria-labelledby="sk-add">
-        <h3 id="sk-add">{s.addTitle}</h3>
-        <p className="sheet-body">{s.addNote}</p>
+      <section className="skills-sec" aria-labelledby="sk-add">
+        <div className="section-head"><h2 id="sk-add">{s.addTitle}</h2></div>
+        <p className="skills-text">{s.addNote}</p>
         <form
           className="skill-add"
           onSubmit={(e) => {
@@ -420,10 +427,10 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
             if (spec.trim() && !addBusy) add();
           }}
         >
-          <input value={spec} onChange={(e) => setSpec(e.target.value)} placeholder={s.addPlaceholder} aria-label={s.addTitle} disabled={addBusy} spellCheck={false} />
-          <button className="primary-btn" type="submit" disabled={!spec.trim() || addBusy}>{addBusy ? s.adding : s.addButton}</button>
+          <input className="input" value={spec} onChange={(e) => setSpec(e.target.value)} placeholder={s.addPlaceholder} aria-label={s.addTitle} disabled={addBusy} spellCheck={false} />
+          <button className="btn btn-primary" type="submit" disabled={!spec.trim() || addBusy}>{addBusy ? s.adding : s.addButton}</button>
         </form>
-        {addErr && <p className="sheet-error">{addErr}</p>}
+        {addErr && <p className="notice notice-error" role="alert">{addErr}</p>}
       </section>
     </div>
   );

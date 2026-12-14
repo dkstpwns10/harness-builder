@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>C안 식당 메뉴판</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@700;800&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/static/woff2/SUIT.css">
+<style>
+:root {
+  /* C안 — 식당 벽 메뉴판: 나무색 중간 바탕, 크림 메뉴판, 명조 제목, 점선 리더 */
+  --wood: oklch(45% 0.055 55);
+  --wood-2: oklch(38% 0.05 50);
+  --board: oklch(95.5% 0.022 85);
+  --board-2: oklch(91% 0.03 82);
+  --ink: oklch(24% 0.035 45);
+  --ink-2: oklch(42% 0.04 50);
+  --ink-3: oklch(54% 0.035 55);
+  --leader: oklch(70% 0.03 60);
+  --amber: oklch(78% 0.13 75);
+  --red: oklch(48% 0.16 30);
+  --green: oklch(46% 0.09 150);
+  --font: "SUIT", system-ui, sans-serif;
+  --serif: "Nanum Myeongjo", serif;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+  --r1: 4px; --r2: 10px;
+  --t-meta: 12px; --t-label: 13px; --t-body: 15px; --t-sec: 19px; --t-title: 26px;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { font: 400 var(--t-body)/1.6 var(--font); color: var(--ink); background: var(--wood); word-break: keep-all; overflow: hidden; }
+.app { display: grid; grid-template-columns: 340px 1fr; grid-template-rows: 48px 1fr; height: 100vh; width: 1180px; gap: 0 var(--s4); padding: 0 var(--s4) var(--s4); }
+.top { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s5); color: var(--board); }
+.top h1 { font: 800 var(--t-sec)/1 var(--serif); }
+.tabs { display: flex; gap: var(--s2); }
+.tabs button { font: 600 var(--t-label)/1 var(--font); color: var(--board-2); background: none; border: 0; padding: var(--s2) var(--s2); border-bottom: 2px solid transparent; }
+.tabs button[aria-current] { color: var(--amber); border-bottom-color: var(--amber); }
+.top .right { margin-left: auto; display: flex; gap: var(--s4); font-size: var(--t-label); align-items: center; }
+.lamp { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--amber); margin-right: 6px; }
+.lamp.off { background: var(--wood-2); border: 1.5px solid var(--board-2); }
+.folder { font: 600 var(--t-label)/1 var(--font); color: var(--board); background: var(--wood-2); border: 1px solid var(--leader); border-radius: var(--r1); padding: var(--s2) var(--s3); }
+.menu, .plate { background: var(--board); border-radius: var(--r2); min-height: 0; }
+.menu { padding: var(--s5) var(--s4); overflow: auto; display: flex; flex-direction: column; }
+.menu h2 { font: 800 var(--t-sec)/1.3 var(--serif); padding: 0 var(--s2) var(--s3); border-bottom: 2px solid var(--ink); }
+.item { display: grid; grid-template-columns: 1fr auto; gap: var(--s1) var(--s2); padding: var(--s3) var(--s2); border-bottom: 1px solid var(--board-2); }
+.item .name { font-size: var(--t-body); line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.item .tm { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.item .st { font-size: var(--t-meta); color: var(--green); font-weight: 600; }
+.item .st.run { color: var(--red); }
+.item.sel { background: var(--board-2); border-radius: var(--r1); }
+.compose { margin-top: auto; padding-top: var(--s4); }
+.compose textarea { width: 100%; height: 76px; resize: none; border: 1.5px solid var(--ink-2); border-radius: var(--r1); padding: var(--s2) var(--s3); background: var(--board); font: 400 var(--t-body)/1.5 var(--font); color: var(--ink); }
+.compose .row { display: flex; justify-content: space-between; align-items: center; margin-top: var(--s2); font-size: var(--t-meta); color: var(--ink-3); }
+.btn { font: 700 var(--t-label)/1 var(--font); padding: 10px var(--s4); border-radius: var(--r1); border: 1.5px solid var(--ink); background: none; color: var(--ink); }
+.btn.go { background: var(--ink); color: var(--board); }
+.plate { padding: var(--s6) 48px; overflow: auto; }
+.plate h3 { font: 800 var(--t-title)/1.35 var(--serif); letter-spacing: -0.02em; max-width: 620px; }
+.plate .meta { margin-top: var(--s2); font-size: var(--t-label); color: var(--ink-3); }
+.receipt { margin-top: var(--s5); max-width: 620px; }
+.receipt li { list-style: none; display: flex; align-items: baseline; gap: var(--s2); padding: 3px 0; font-size: var(--t-label); }
+.receipt ul { padding: 0; }
+.receipt .fill { flex: 1; border-bottom: 2px dotted var(--leader); transform: translateY(-4px); }
+.receipt .what { color: var(--ink-2); }
+.answer { margin-top: var(--s5); max-width: 620px; line-height: 1.75; }
+.answer p + p { margin-top: var(--s2); }
+.bill { margin-top: var(--s5); max-width: 620px; padding-top: var(--s3); border-top: 3px double var(--ink); display: flex; align-items: center; gap: var(--s4); }
+.bill strong { font: 800 var(--t-sec)/1 var(--serif); }
+.bill .gap { flex: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1>하네스 빌더</h1>
+    <nav class="tabs"><button aria-current="page">맡긴 일</button><button>하네스</button><button>스킬</button></nav>
+    <div class="right"><span><span class="lamp"></span>Claude Code 준비됨</span><span><span class="lamp off"></span>Codex 로그인 필요</span><button class="folder">원고-염동력</button></div>
+  </header>
+  <aside class="menu">
+    <h2>오늘 맡긴 일</h2>
+    <div class="item"><span class="name">원고/1화.md 맞춤법만 고쳐 줘. 문장은 바꾸지 마.</span><span class="tm">2:04</span><span class="st">끝남 · 파일 1개</span></div>
+    <div class="item"><span class="name">회의메모.md를 한 쪽짜리 요약으로 만들어 줘</span><span class="tm">2:11</span><span class="st">끝남 · 파일 1개</span></div>
+    <div class="item sel"><span class="name">등장인물 표를 설정집.md에 정리하고, 이름 표기가 원고와 다른 곳을 알려 줘</span><span class="tm">2:19</span><span class="st">끝남 · 파일 1개</span></div>
+    <div class="item"><span class="name">3화 초안의 분량을 5,000자 안팎으로 줄여 줘</span><span class="tm">2:26</span><span class="st run">일하는 중</span></div>
+    <div class="compose"><textarea aria-label="맡길 일">5화에서 시간 순서가 어긋나는 문단을 찾아 줘</textarea><div class="row"><span>Claude Code에게</span><button class="btn go">맡기기</button></div></div>
+  </aside>
+  <main class="plate">
+    <h3>등장인물 표를 설정집.md에 정리하고, 이름 표기가 원고와 다른 곳을 알려 줘</h3>
+    <p class="meta">오후 2:19 · Claude Code · 41초</p>
+    <div class="receipt"><ul>
+      <li><span>설정집.md</span><span class="fill"></span><span class="what">읽음</span></li>
+      <li><span>원고/ 안 인물 이름 12개</span><span class="fill"></span><span class="what">찾음</span></li>
+      <li><span>설정집.md</span><span class="fill"></span><span class="what">고침 · 등장인물 표 추가</span></li>
+    </ul></div>
+    <div class="answer">
+      <p>설정집.md 맨 아래에 등장인물 표(이름, 나이, 능력, 첫 등장 회차)를 만들었어요. 인물은 9명이에요.</p>
+      <p>원고와 표기가 다른 곳이 2군데 있어요. 2화의 ‘한서윤’은 설정집에 ‘한서연’으로, 3화의 ‘마도윤’은 ‘마도연’으로 적혀 있어요. 어느 쪽이 맞는지 알려 주시면 고칠게요.</p>
+    </div>
+    <div class="bill"><strong>파일 1개 바뀜</strong><span class="gap"></span><button class="btn">이번 답 되돌리기</button></div>
+  </main>
+</div>
+</body>
+</html>

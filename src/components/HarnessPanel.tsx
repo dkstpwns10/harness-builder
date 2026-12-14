@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ko } from "../i18n/ko";
+import "../styles/harness.css";
 import type { FlowCheck, FlowList, FlowStage, HarnessStatus, RuleDetail, RuleItem, RulesView } from "../lib/types";
 
 interface Props {
@@ -89,41 +90,41 @@ function MyRuleCard({ r, onRead, onSave, onToggle }: { r: RuleItem; onRead: Prop
   };
 
   return (
-    <li className={`rule-row rule-card${open ? " is-open" : ""}`}>
-      <button className="rule-toggle" aria-expanded={open} onClick={toggleOpen}>
-        <span className="rule-title">{r.title}</span>
-        {r.detail && !open && <span className="rule-detail">{r.detail}</span>}
-        <span className="rule-source">{open ? m.close : m.open}</span>
+    <li className={`hx-rule${open ? " is-open" : ""}`}>
+      <button className="hx-rule-toggle" aria-expanded={open} onClick={toggleOpen}>
+        <span className="hx-rule-title">{r.title}</span>
+        {r.detail && !open && <span className="hx-rule-detail">{r.detail}</span>}
+        <span className="hx-rule-aside">{open ? m.close : m.open}</span>
       </button>
       {open && (
-        <div className="rule-body">
-          <p className="rule-when"><span>{m.when}</span> {r.when || "—"}</p>
-          {body === null && !msg && <p className="rule-detail">{m.loading}</p>}
+        <div className="hx-rule-body">
+          <p className="hx-rule-when"><span>{m.when}</span> {r.when || "—"}</p>
+          {body === null && !msg && <p className="hx-meta">{m.loading}</p>}
           {body !== null && draft === null && <SimpleMd text={body} />}
           {draft !== null && (
-            <textarea className="rule-edit" aria-label={m.editLabel} value={draft} onChange={(e) => setDraft(e.target.value)} rows={Math.min(16, Math.max(5, draft.split("\n").length + 1))} disabled={busy} />
+            <textarea className="textarea" aria-label={m.editLabel} value={draft} onChange={(e) => setDraft(e.target.value)} rows={Math.min(16, Math.max(5, draft.split("\n").length + 1))} disabled={busy} />
           )}
-          {msg && <p className={msg.ok ? "rule-ok" : "sheet-error"}>{msg.text}</p>}
+          {msg && <p className={msg.ok ? "hx-ok" : "hx-error"}>{msg.text}</p>}
           {confirmOff ? (
-            <div className="rule-confirm">
+            <div className="notice notice-warn hx-confirm">
               <p>{m.confirmOff}</p>
-              <div className="sheet-actions">
-                <button className="primary-btn" disabled={busy} onClick={() => run(() => onToggle(r.file, false), null)}>{m.confirmOffYes}</button>
-                <button className="ghost-btn" disabled={busy} onClick={() => setConfirmOff(false)}>{m.confirmOffNo}</button>
+              <div className="hx-actions">
+                <button className="btn btn-primary" disabled={busy} onClick={() => run(() => onToggle(r.file, false), null)}>{m.confirmOffYes}</button>
+                <button className="btn" disabled={busy} onClick={() => setConfirmOff(false)}>{m.confirmOffNo}</button>
               </div>
             </div>
           ) : draft !== null ? (
-            <div className="sheet-actions">
-              <button className="primary-btn" disabled={busy} onClick={() => run(async () => { await onSave(r.file, draft); setBody(draft.trim()); setDraft(null); }, m.saved)}>
+            <div className="hx-actions">
+              <button className="btn btn-primary" disabled={busy} onClick={() => run(async () => { await onSave(r.file, draft); setBody(draft.trim()); setDraft(null); }, m.saved)}>
                 {busy ? m.saving : m.save}
               </button>
-              <button className="ghost-btn" disabled={busy} onClick={() => setDraft(null)}>{m.cancel}</button>
+              <button className="btn" disabled={busy} onClick={() => setDraft(null)}>{m.cancel}</button>
             </div>
           ) : (
             body !== null && (
-              <div className="sheet-actions">
-                <button className="ghost-btn" onClick={() => { setMsg(null); setDraft(body); }}>{m.edit}</button>
-                <button className="ghost-btn" onClick={() => { setMsg(null); setConfirmOff(true); }}>{m.turnOff}</button>
+              <div className="hx-actions">
+                <button className="btn" onClick={() => { setMsg(null); setDraft(body); }}>{m.edit}</button>
+                <button className="btn" onClick={() => { setMsg(null); setConfirmOff(true); }}>{m.turnOff}</button>
               </div>
             )
           )}
@@ -132,6 +133,8 @@ function MyRuleCard({ r, onRead, onSave, onToggle }: { r: RuleItem; onRead: Prop
     </li>
   );
 }
+
+const STAMP: Record<string, string> = { fail: "stamp-fail", pass: "stamp-ok", done: "stamp-run", empty: "stamp-idle" };
 
 function stageState(s: FlowStage): { key: string; mark: string } {
   if (s.check === "fail") return { key: "fail", mark: "✕" };
@@ -156,62 +159,64 @@ function FlowSection({ flows, blocked, onSend, onCheck }: { flows: FlowList | nu
     }
   };
   return (
-    <section className="sheet sheet-flow" aria-labelledby="flow-h">
-      <h3 id="flow-h">{f.title}</h3>
+    <section className="hx-sec" aria-labelledby="flow-h">
+      <div className="section-head"><h2 id="flow-h">{f.title}</h2></div>
       {list.length === 0 && (
         <>
-          <p className="sheet-body">{f.intro}</p>
-          {blocked && <p className="sheet-files">{blocked}</p>}
-          <div className="sheet-actions">
-            <button className="primary-btn" onClick={() => onSend(f.sendMake)} disabled={lock}>{f.make}</button>
-            <button className="ghost-btn" onClick={() => onSend(f.sendTidy)} disabled={lock}>{f.tidy}</button>
+          <p className="hx-body">{f.intro}</p>
+          {blocked && <p className="hx-meta">{blocked}</p>}
+          <div className="hx-actions">
+            <button className="btn btn-primary" onClick={() => onSend(f.sendMake)} disabled={lock}>{f.make}</button>
+            <button className="btn" onClick={() => onSend(f.sendTidy)} disabled={lock}>{f.tidy}</button>
           </div>
         </>
       )}
       {list.map((fl) => (
-        <div className="flow-card" key={fl.dir}>
-          <h4 className="flow-title">{fl.title}</h4>
-          <ol className="flow-chain">
+        <div className="hx-flow" key={fl.dir}>
+          <h3 className="hx-flow-title">{fl.title}</h3>
+          <ol className="hx-chain">
             {fl.stages.map((s) => {
               const st = stageState(s);
               return (
-                <li key={s.dir} className={`flow-stage is-${st.key}`}>
-                  <span className="flow-stage-name">{s.dir.replace(/_/g, " ")}</span>
-                  <span className="flow-stage-state"><span aria-hidden="true">{st.mark}</span> {f.stageState[st.key]}</span>
-                  {st.key === "fail" && s.reason && <span className="flow-stage-reason">{s.reason}</span>}
+                <li key={s.dir} className={`hx-stage is-${st.key}`}>
+                  <span className="hx-stage-name">{s.dir.replace(/_/g, " ")}</span>
+                  <span className={`stamp ${STAMP[st.key]}`}><span aria-hidden="true">{st.mark}</span> {f.stageState[st.key]}</span>
+                  {st.key === "fail" && s.reason && <span className="hx-meta">{s.reason}</span>}
                 </li>
               );
             })}
           </ol>
-          {blocked && <p className="sheet-files">{blocked}</p>}
-          <div className="sheet-actions">
-            <button className="ghost-btn" onClick={() => onSend(f.sendResume(fl.title))} disabled={lock}>{f.resume}</button>
-            <button className="ghost-btn" onClick={() => onSend(f.sendFresh(fl.title))} disabled={lock}>{f.fresh}</button>
-            <button className="ghost-btn" onClick={runCheck} disabled={checking}>{checking ? f.checking : f.check}</button>
+          {blocked && <p className="hx-meta">{blocked}</p>}
+          <div className="hx-actions">
+            <button className="btn" onClick={() => onSend(f.sendResume(fl.title))} disabled={lock}>{f.resume}</button>
+            <button className="btn" onClick={() => onSend(f.sendFresh(fl.title))} disabled={lock}>{f.fresh}</button>
+            <button className="btn" onClick={runCheck} disabled={checking}>{checking ? f.checking : f.check}</button>
           </div>
         </div>
       ))}
       {result && (
-        <div className="flow-result" role="status">
+        <div className={`notice ${result.issues.length === 0 ? "notice-ok" : result.issues.some((i) => i.level === "error") ? "notice-error" : "notice-warn"}`} role="status">
+          <div className="grow">
           {result.issues.length === 0 ? (
             <p>{result.note ?? f.allGood}</p>
           ) : (
-            <ul>
+            <ul className="hx-issues">
               {result.issues.map((i, n) => (
                 <li key={n}>
-                  <span className={`flow-level is-${i.level}`}>{i.level === "error" ? f.error : f.warn}</span> {i.msg}
-                  {i.file && <span className="flow-file"> {i.file}</span>}
+                  <span className={`stamp ${i.level === "error" ? "stamp-fail" : "stamp-warn"}`}>{i.level === "error" ? f.error : f.warn}</span> {i.msg}
+                  {i.file && <span className="hx-meta"> {i.file}</span>}
                 </li>
               ))}
             </ul>
           )}
-          <button className="ghost-btn" onClick={() => setResult(null)}>{f.close}</button>
+          </div>
+          <button className="btn btn-quiet btn-sm" onClick={() => setResult(null)}>{f.close}</button>
         </div>
       )}
       {list.length > 0 && (
-        <div className="flow-more">
-          <button className="ghost-btn" onClick={() => onSend(f.sendMake)} disabled={lock}>{f.makeMore}</button>
-          <button className="ghost-btn" onClick={() => onSend(f.sendTidy)} disabled={lock}>{f.tidy}</button>
+        <div className="hx-actions">
+          <button className="btn" onClick={() => onSend(f.sendMake)} disabled={lock}>{f.makeMore}</button>
+          <button className="btn" onClick={() => onSend(f.sendTidy)} disabled={lock}>{f.tidy}</button>
         </div>
       )}
     </section>
@@ -238,29 +243,29 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
     }
   };
 
-  if (!status) return <div className="panel" />;
+  if (!status) return <div className="hx" />;
 
   if (!status.installed) {
     return (
-      <div className="panel">
-        <section className="sheet">
-          <h3>{h.installTitle}</h3>
-          <p className="sheet-body">{h.installBody}</p>
-          <fieldset className="packs" disabled={busy !== null}>
-            <label className="pack is-fixed">
+      <div className="hx">
+        <section className="hx-sec">
+          <div className="section-head"><h2>{h.installTitle}</h2></div>
+          <p className="hx-body">{h.installBody}</p>
+          <fieldset className="hx-packs" disabled={busy !== null}>
+            <label className="check hx-pack">
               <input type="checkbox" checked readOnly disabled />
-              <span className="pack-name">{h.core}</span>
-              <span className="pack-note">{h.coreNote}</span>
+              <span className="hx-pack-name">{h.core}</span>
+              <span className="hx-meta">{h.coreNote}</span>
             </label>
-            <label className="pack">
+            <label className="check hx-pack">
               <input type="checkbox" checked={dev} onChange={(e) => setDev(e.target.checked)} />
-              <span className="pack-name">{h.dev}</span>
-              <span className="pack-note">{h.devNote}</span>
+              <span className="hx-pack-name">{h.dev}</span>
+              <span className="hx-meta">{h.devNote}</span>
             </label>
           </fieldset>
-          {error && <p className="sheet-error">{h.installFailed} — {error}</p>}
-          <div className="sheet-actions">
-            <button className="primary-btn" onClick={() => act("install", () => onInstall(dev))} disabled={busy !== null}>
+          {error && <p className="hx-error">{h.installFailed} — {error}</p>}
+          <div className="hx-actions">
+            <button className="btn btn-primary" onClick={() => act("install", () => onInstall(dev))} disabled={busy !== null}>
               {busy === "install" ? h.installing : h.install}
             </button>
           </div>
@@ -280,34 +285,36 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
   const iv = ko.interview;
 
   return (
-    <div className="panel">
+    <div className="hx">
       {missing && !laterTrust ? (
-        <section className="sheet sheet-consent" aria-labelledby="trust-h">
-          <h3 id="trust-h">{h.trustTitle}</h3>
-          <p className="sheet-body">{h.trustBody}</p>
-          <p className="sheet-files">{gi ? h.trustFilesGemini : h.trustFiles}</p>
-          {error && <p className="sheet-error">{error}</p>}
-          <div className="sheet-actions">
-            <button className="primary-btn" onClick={() => act("trust", onTrust)} disabled={busy !== null}>
+        <section className="notice notice-warn hx-notice" aria-labelledby="trust-h">
+          <div className="grow hx-stack">
+          <h2 id="trust-h" className="hx-notice-title">{h.trustTitle}</h2>
+          <p className="hx-body">{h.trustBody}</p>
+          <p className="hx-meta">{gi ? h.trustFilesGemini : h.trustFiles}</p>
+          {error && <p className="hx-error">{error}</p>}
+          <div className="hx-actions">
+            <button className="btn btn-primary" onClick={() => act("trust", onTrust)} disabled={busy !== null}>
               {h.trustYes}
             </button>
-            <button className="ghost-btn" onClick={() => setLaterTrust(true)} disabled={busy !== null}>
+            <button className="btn" onClick={() => setLaterTrust(true)} disabled={busy !== null}>
               {h.trustLater}
             </button>
           </div>
+          </div>
         </section>
       ) : (
-        <p className="trust-line">
+        <p className="hx-meta">
           {missing ? h.trustPartial(missing) : h.trusted(trustedWho)} {codex && h.codexHooks}
         </p>
       )}
 
-      <section className="sheet sheet-interview" aria-labelledby="iv-h">
-        <h3 id="iv-h">{mine.length ? iv.redoTitle : iv.startTitle}</h3>
-        <p className="sheet-body">{mine.length ? iv.redoBody : iv.startBody}</p>
-        {interviewBlocked && <p className="sheet-files">{interviewBlocked}</p>}
-        <div className="sheet-actions">
-          <button className={mine.length ? "ghost-btn" : "primary-btn"} onClick={onInterview} disabled={!!interviewBlocked || busy !== null}>
+      <section className="hx-sec" aria-labelledby="iv-h">
+        <div className="section-head"><h2 id="iv-h">{mine.length ? iv.redoTitle : iv.startTitle}</h2></div>
+        <p className="hx-body">{mine.length ? iv.redoBody : iv.startBody}</p>
+        {interviewBlocked && <p className="hx-meta">{interviewBlocked}</p>}
+        <div className="hx-actions">
+          <button className={mine.length ? "btn" : "btn btn-primary"} onClick={onInterview} disabled={!!interviewBlocked || busy !== null}>
             {mine.length ? iv.redoButton : iv.startButton}
           </button>
         </div>
@@ -315,35 +322,35 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
 
       <FlowSection flows={flows} blocked={interviewBlocked} onSend={onFlowSend} onCheck={onFlowCheck} />
 
-      <div className="rules-head">
-        <h3>{h.rulesTitle}</h3>
-        {rules && <span className="rules-packs">{h.packs(rules.packs)}</span>}
+      <div className="section-head">
+        <h2>{h.rulesTitle}</h2>
+        {rules && <span className="aside">{h.packs(rules.packs)}</span>}
       </div>
       {(mine.length > 0 || offRules.length > 0) && (
-        <section className="level level-mine" aria-labelledby="lv-mine">
-          <header className="level-head">
-            <span className="level-mark" aria-hidden>나</span>
-            <h4 id="lv-mine">{iv.mineTitle}</h4>
-            <p>{iv.mineNote}</p>
+        <section className="hx-level" aria-labelledby="lv-mine">
+          <header className="hx-level-head">
+            <span className="stamp stamp-idle" aria-hidden>나</span>
+            <h3 id="lv-mine">{iv.mineTitle}</h3>
+            <p className="hx-meta">{iv.mineNote}</p>
           </header>
           {mine.length > 0 && (
-            <div className="rule-test">
-              <button className="ghost-btn" onClick={onTest} disabled={!!interviewBlocked || busy !== null}>{iv.testButton}</button>
-              <span>{iv.testNote}</span>
+            <div className="hx-test">
+              <button className="btn btn-sm" onClick={onTest} disabled={!!interviewBlocked || busy !== null}>{iv.testButton}</button>
+              <span className="hx-meta">{iv.testNote}</span>
             </div>
           )}
-          <ul className="rule-list">
+          <ul className="hx-list">
             {mine.map((r) => (
               <MyRuleCard key={r.file || r.source} r={r} onRead={onReadRule} onSave={onSaveRule} onToggle={onToggleRule} />
             ))}
           </ul>
           {offRules.length > 0 && (
-            <details className="rule-off">
+            <details className="hx-off">
               <summary>{ko.myRules.offHeading(offRules.length)}</summary>
-              <ul className="rule-list">
+              <ul className="hx-list">
                 {offRules.map((r) => (
-                  <li key={r.file} className="rule-row rule-row-off">
-                    <span className="rule-title">{r.title}</span>
+                  <li key={r.file} className="row is-disabled">
+                    <span className="grow">{r.title}</span>
                     <OffButton onClick={() => onToggleRule(r.file, true)} />
                   </li>
                 ))}
@@ -354,18 +361,18 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
       )}
       {groups.map(({ lv, items }) =>
         items.length === 0 ? null : (
-          <section key={lv} className={`level level-${lv}`} aria-labelledby={`lv-${lv}`}>
-            <header className="level-head">
-              <span className="level-mark" aria-hidden>{lv}</span>
-              <h4 id={`lv-${lv}`}>{h.levels[lv].title}</h4>
-              <p>{h.levels[lv].note}</p>
+          <section key={lv} className="hx-level" aria-labelledby={`lv-${lv}`}>
+            <header className="hx-level-head">
+              <span className="stamp stamp-idle" aria-hidden>{lv}</span>
+              <h3 id={`lv-${lv}`}>{h.levels[lv].title}</h3>
+              <p className="hx-meta">{h.levels[lv].note}</p>
             </header>
-            <ul className="rule-list">
+            <ul className="hx-list">
               {items.map((r) => (
-                <li key={r.source + r.title} className="rule-row">
-                  <span className="rule-title">{r.title}</span>
-                  {r.detail && <span className="rule-detail">{r.detail}</span>}
-                  <span className="rule-source">{r.source}</span>
+                <li key={r.source + r.title} className="hx-rule-line">
+                  <span className="hx-rule-title">{r.title}</span>
+                  {r.detail && <span className="hx-rule-detail">{r.detail}</span>}
+                  <span className="hx-rule-aside">{r.source}</span>
                 </li>
               ))}
             </ul>
@@ -380,9 +387,9 @@ function OffButton({ onClick }: { onClick: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   return (
-    <span className="rule-on">
+    <span className="hx-on">
       <button
-        className="ghost-btn"
+        className="btn btn-sm"
         disabled={busy}
         onClick={async () => {
           setBusy(true);
@@ -397,7 +404,7 @@ function OffButton({ onClick }: { onClick: () => Promise<void> }) {
       >
         {ko.myRules.turnOn}
       </button>
-      {err && <span className="sheet-error">{err}</span>}
+      {err && <span className="hx-error">{err}</span>}
     </span>
   );
 }

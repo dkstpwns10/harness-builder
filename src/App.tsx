@@ -1,10 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HarnessPanel } from "./components/HarnessPanel";
-import { Ledger } from "./components/Ledger";
+import { Orders } from "./components/Orders";
 import { SkillsPanel } from "./components/SkillsPanel";
-import { Sidebar } from "./components/Sidebar";
+import { TopBar } from "./components/TopBar";
 import { ko } from "./i18n/ko";
-import { detectClis, flowCheck, flowList, harnessGenerate, harnessInstall, harnessRules, harnessStatus, harnessTrust, inspectFolder, onTurnEvent, pickFolder, ruleRead, ruleToggle, ruleWrite, sendMessage, stopTurn, turnChanges, undoTurn } from "./lib/bridge";
+import {
+  detectClis,
+  flowCheck,
+  flowList,
+  harnessGenerate,
+  harnessInstall,
+  harnessRules,
+  harnessStatus,
+  harnessTrust,
+  inspectFolder,
+  onTurnEvent,
+  pickFolder,
+  ruleRead,
+  ruleToggle,
+  ruleWrite,
+  sendMessage,
+  stopTurn,
+  turnChanges,
+  undoTurn,
+} from "./lib/bridge";
 import { smokeConfig, smokeWatch } from "./lib/smoke";
 import { applyEvent } from "./lib/turns";
 import type { CliStatus, FlowList, Engine, FolderInfo, HarnessStatus, RulesView, Turn } from "./lib/types";
@@ -21,6 +40,11 @@ function loadEngine(): Engine {
 }
 
 function loadFolder(): string | null {
+  // 개발·검증용(브라우저 mock에서만): ?folder=<경로> 로 폴더를 고른 상태에서 시작
+  if (!("__TAURI_INTERNALS__" in window)) {
+    const f = new URLSearchParams(window.location.search).get("folder");
+    if (f) return f;
+  }
   try {
     return localStorage.getItem(FOLDER_KEY);
   } catch {
@@ -35,7 +59,11 @@ export default function App() {
   const [engine, setEngine] = useState<Engine>(loadEngine);
   const [engineNote, setEngineNote] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [tab, setTab] = useState<"ledger" | "harness" | "skills">("ledger");
+  // 개발·검증용: 주소의 ?tab=harness|skills 로 첫 탭을 고른다
+  const [tab, setTab] = useState<"ledger" | "harness" | "skills">(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    return t === "harness" || t === "skills" ? t : "ledger";
+  });
   const [hStatus, setHStatus] = useState<HarnessStatus | null>(null);
   const [hRules, setHRules] = useState<RulesView | null>(null);
   const [hFlows, setHFlows] = useState<FlowList | null>(null);
@@ -82,7 +110,11 @@ export default function App() {
         const t = turnsRef.current.find((x) => x.id === id);
         const dir = folderRef.current;
         // 흐름 폴더는 사용자 작업 폴더에 있어서, 어떤 답이든 끝나면 단계 상태를 새로 읽는다
-        if (dir) flowList(dir).then((l) => folderRef.current === dir && setHFlows(l), () => {});
+        if (dir)
+          flowList(dir).then(
+            (l) => folderRef.current === dir && setHFlows(l),
+            () => {},
+          );
         if (t?.since && dir) {
           const sync = turnChanges(dir, t.since)
             .then(async (changes) => {
@@ -177,7 +209,11 @@ export default function App() {
     : folderInfo && !folderInfo.exists
       ? ko.folder.missing
       : clis && (!claude?.installed || claude.login === "no")
-        ? engine === "codex" ? ko.composer.needCodex : engine === "gemini" ? ko.composer.needGemini : ko.composer.needClaude
+        ? engine === "codex"
+          ? ko.composer.needCodex
+          : engine === "gemini"
+            ? ko.composer.needGemini
+            : ko.composer.needClaude
         : null;
 
   const send = async (prompt: string, useEngine: Engine = engine) => {
@@ -197,100 +233,110 @@ export default function App() {
 
   return (
     <div className="app">
-      <Sidebar
-        engine={engine}
-        engineNote={engineNote}
-        onEngine={(e) => {
-          if (e === engine) return;
-          try {
-            localStorage.setItem(ENGINE_KEY, e);
-          } catch {
-            /* 저장이 안 돼도 이번 실행에서는 쓴다 */
-          }
-          // 다른 AI는 이전 대화를 이어받지 못하므로 새 대화로 시작한다
-          setEngine(e);
-          setTurns([]);
-          session.current = null;
-          setEngineNote(ko.clis.engineSwitched(ko.clis.names[e]));
-        }}
-        clis={clis} onRecheck={recheck} folder={folder} folderInfo={folderInfo} onPickFolder={choose} />
-      <Ledger
-        tab={tab}
-        onTab={setTab}
-        panel={
-          tab === "skills" ? (
-            <SkillsPanel folder={folder} harnessInstalled={!!hStatus?.installed} engine={engine} onChanged={async () => { if (folder) await refreshHarness(folder); }} />
-          ) : (
-          <HarnessPanel
-            status={hStatus}
-            rules={hRules}
-            flows={hFlows}
-            onFlowSend={(text) => {
-              setTab("ledger");
-              send(text);
-            }}
-            onFlowCheck={() => flowCheck(folder ?? "")}
-            interviewBlocked={blocked ?? (turns.some((t) => t.status === "running") ? ko.interview.busy : null)}
-            onInterview={() => {
-              setTab("ledger");
-              send(ko.interview.start);
-            }}
-            onTest={() => {
-              setTab("ledger");
-              send(ko.interview.test);
-            }}
-            onReadRule={(name) => ruleRead(folder ?? "", name)}
-            onSaveRule={async (name, body) => {
-              if (!folder) return;
+      <TopBar tab={tab} onTab={setTab} clis={clis} onRecheck={recheck} folder={folder} folderInfo={folderInfo} onPickFolder={choose} />
+      <main className="tab-body" aria-label={ko.tabs[tab]}>
+        {tab === "ledger" ? (
+          <Orders
+            engine={engine}
+            engineNote={engineNote}
+            onEngine={(e) => {
+              if (e === engine) return;
               try {
-                await ruleWrite(folder, name, body);
-              } finally {
-                await refreshHarness(folder);
+                localStorage.setItem(ENGINE_KEY, e);
+              } catch {
+                /* 저장이 안 돼도 이번 실행에서는 쓴다 */
+              }
+              // 다른 AI는 이전 대화를 이어받지 못하므로 새 대화로 시작한다
+              setEngine(e);
+              setTurns([]);
+              session.current = null;
+              setEngineNote(ko.clis.engineSwitched(ko.clis.names[e]));
+            }}
+            clis={clis}
+            onUndo={async (id) => {
+              const t = turns.find((x) => x.id === id);
+              if (!folder || !t?.since) return;
+              setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, undone: ko.undo.working } : x)));
+              try {
+                await undoTurn(folder, t.since);
+                setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, undone: ko.undo.done(t.changes?.length ?? 0) } : x)));
+              } catch (e) {
+                setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, undone: `${ko.undo.failed} — ${e}` } : x)));
               }
             }}
-            onToggleRule={async (name, on) => {
-              if (!folder) return;
-              try {
-                await ruleToggle(folder, name, on);
-              } finally {
-                await refreshHarness(folder);
-              }
-            }}
-            onInstall={async (dev) => {
-              if (!folder) return;
-              await harnessInstall(folder, dev);
-              await refreshHarness(folder);
-            }}
-            onTrust={async () => {
-              if (!folder) return;
-              await harnessTrust(folder);
-              await refreshHarness(folder);
+            turns={turns}
+            folder={folder}
+            blocked={blocked}
+            running={turns.some((t) => t.status === "running")}
+            onSend={send}
+            onStop={() => stopTurn()}
+            onNewPage={() => {
+              setTurns([]);
+              session.current = null;
             }}
           />
-          )
-        }
-        onUndo={async (id) => {
-          const t = turns.find((x) => x.id === id);
-          if (!folder || !t?.since) return;
-          setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, undone: ko.undo.working } : x)));
-          try {
-            await undoTurn(folder, t.since);
-            setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, undone: ko.undo.done(t.changes?.length ?? 0) } : x)));
-          } catch (e) {
-            setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, undone: `${ko.undo.failed} — ${e}` } : x)));
-          }
-        }}
-        turns={turns}
-        folder={folder}
-        blocked={blocked}
-        running={turns.some((t) => t.status === "running")}
-        onSend={send}
-        onStop={() => stopTurn()}
-        onNewPage={() => {
-          setTurns([]);
-          session.current = null;
-        }}
-      />
+        ) : (
+          <div className="tab-scroll">
+            {tab === "skills" ? (
+              <SkillsPanel
+                folder={folder}
+                harnessInstalled={!!hStatus?.installed}
+                engine={engine}
+                onChanged={async () => {
+                  if (folder) await refreshHarness(folder);
+                }}
+              />
+            ) : (
+              <HarnessPanel
+                status={hStatus}
+                rules={hRules}
+                flows={hFlows}
+                onFlowSend={(text) => {
+                  setTab("ledger");
+                  send(text);
+                }}
+                onFlowCheck={() => flowCheck(folder ?? "")}
+                interviewBlocked={blocked ?? (turns.some((t) => t.status === "running") ? ko.interview.busy : null)}
+                onInterview={() => {
+                  setTab("ledger");
+                  send(ko.interview.start);
+                }}
+                onTest={() => {
+                  setTab("ledger");
+                  send(ko.interview.test);
+                }}
+                onReadRule={(name) => ruleRead(folder ?? "", name)}
+                onSaveRule={async (name, body) => {
+                  if (!folder) return;
+                  try {
+                    await ruleWrite(folder, name, body);
+                  } finally {
+                    await refreshHarness(folder);
+                  }
+                }}
+                onToggleRule={async (name, on) => {
+                  if (!folder) return;
+                  try {
+                    await ruleToggle(folder, name, on);
+                  } finally {
+                    await refreshHarness(folder);
+                  }
+                }}
+                onInstall={async (dev) => {
+                  if (!folder) return;
+                  await harnessInstall(folder, dev);
+                  await refreshHarness(folder);
+                }}
+                onTrust={async () => {
+                  if (!folder) return;
+                  await harnessTrust(folder);
+                  await refreshHarness(folder);
+                }}
+              />
+            )}
+          </div>
+        )}
+      </main>
     </div>
   );
 }

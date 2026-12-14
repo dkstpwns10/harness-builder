@@ -65,6 +65,38 @@ export interface RulesView {
   items: RuleItem[];
 }
 
+export interface FlowStage {
+  dir: string;
+  title: string;
+  contract: boolean;
+  outputs: number;
+  check: "pass" | "fail" | null;
+  reason: string | null;
+}
+
+export interface Flow {
+  dir: string;
+  title: string;
+  stages: FlowStage[];
+}
+
+export interface FlowList {
+  flows: Flow[];
+}
+
+export interface FlowIssue {
+  level: "error" | "warn";
+  flow: string;
+  file: string;
+  msg: string;
+}
+
+export interface FlowCheck {
+  ok: boolean;
+  issues: FlowIssue[];
+  note?: string | null;
+}
+
 export interface Change {
   path: string;
   change: "modified" | "created" | "deleted";

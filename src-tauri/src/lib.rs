@@ -361,6 +361,16 @@ async fn project_rule_toggle(dir: String, name: String, on: bool) -> Result<Stri
 }
 
 #[tauri::command]
+async fn flow_list(dir: String) -> harness::FlowList {
+    harness::flow_list(Path::new(&dir)).await
+}
+
+#[tauri::command]
+async fn flow_check(dir: String) -> harness::FlowCheck {
+    harness::flow_check(Path::new(&dir)).await
+}
+
+#[tauri::command]
 fn harness_rules(dir: String) -> harness::RulesView {
     harness::rules(Path::new(&dir))
 }
@@ -416,7 +426,7 @@ pub fn run() {
         .manage(TurnControl::default())
         .invoke_handler(tauri::generate_handler![
             detect_clis, inspect_folder, send_message, stop_turn, smoke_config, smoke_report,
-            harness_status, harness_install, harness_trust, harness_rules, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
+            harness_status, harness_install, harness_trust, harness_rules, flow_list, flow_check, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
             skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary
         ])
         .run(tauri::generate_context!())

@@ -17,6 +17,7 @@
 - **인터뷰로 내 규칙 만들기 (M2)**: 하네스 면의 "규칙 만들기" → AI가 `harness-start` skill로 일·결과물·지킬 것·완료 확인을 묻고 `.harness/project/` 에 규칙을 쓴다 → 턴이 끝나면 앱이 `harness generate`로 반영하고 "내가 정한 규칙" 묶음에 보인다
 - **내 규칙 카드 (M2)**: 펼쳐 읽기, 고치기(맨 위 설정 부분은 보존, CRLF 포함), 끄기(지우지 않고 `.harness/project/rules-off/`로)·다시 켜기, "규칙 시험해 보기"(작은 일을 실제로 시키고 따른 규칙을 적게 함). 바꿀 때마다 checkpoint 뒤 `harness generate`
 - **스킬 (M3)**: 스킬 탭. 출처는 공식 `anthropics/skills` + 사용자가 등록한 GitHub 저장소. 인터뷰 결과(`project.md`)로 AI가 읽기 전용 실행에서 최대 5개 추천. 설치 전 검사 — 커밋 고정으로 받아 정적 검사(스크립트, 네트워크, 삭제, 비밀, 셸, 난독화. LICENSE 제외, 설명 글 속 표현은 참고만) + AI 쉬운 요약 → 안전/주의/위험 배지, **위험은 설치 불가**. 설치는 `.harness/project/skills/` + `skills.lock`(출처·커밋·내용 지문) → generate가 각 CLI 위치로 복사. 끄기, 새 버전 확인(자동 업데이트 없음)
+- **반복 업무 흐름 카드**: 하네스 탭에서 `harness flow list --json`으로 흐름·단계 상태(비어 있음/결과 있음/점검 통과/점검 실패)를 보여 주고, 이어서 하기·새 회차 시작·흐름 점검(`flow check --json`)과 흐름 만들기·폴더 정리 제안(채팅으로 harness-flow·harness-tidy skill 요청). 하네스가 옛 버전이면 조용히 빈 목록
 - `harness` 바이너리는 sidecar(`src-tauri/binaries/harness-<target>`)로 함께 배포한다 — `scripts/sync-harness.sh`로 harnessTemplate에서 빌드해 넣는다
 
 ## 개발

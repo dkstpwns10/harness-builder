@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ko } from "../i18n/ko";
-import type { HarnessStatus, RuleDetail, RuleItem, RulesView } from "../lib/types";
+import type { FlowCheck, FlowList, FlowStage, HarnessStatus, RuleDetail, RuleItem, RulesView } from "../lib/types";
 
 interface Props {
   status: HarnessStatus | null;
@@ -11,6 +11,9 @@ interface Props {
   interviewBlocked: string | null;
   onInterview: () => void;
   onTest: () => void;
+  flows: FlowList | null;
+  onFlowSend: (text: string) => void;
+  onFlowCheck: () => Promise<FlowCheck>;
   onReadRule: (file: string) => Promise<RuleDetail>;
   onSaveRule: (file: string, body: string) => Promise<void>;
   onToggleRule: (file: string, on: boolean) => Promise<void>;
@@ -130,8 +133,93 @@ function MyRuleCard({ r, onRead, onSave, onToggle }: { r: RuleItem; onRead: Prop
   );
 }
 
+function stageState(s: FlowStage): { key: string; mark: string } {
+  if (s.check === "fail") return { key: "fail", mark: "✕" };
+  if (s.check === "pass") return { key: "pass", mark: "✓" };
+  if (s.outputs > 0) return { key: "done", mark: "●" };
+  return { key: "empty", mark: "○" };
+}
+
+/** 반복 업무 흐름: 단계 사슬과 상태, 이어서·새 회차·점검 */
+function FlowSection({ flows, blocked, onSend, onCheck }: { flows: FlowList | null; blocked: string | null; onSend: (t: string) => void; onCheck: () => Promise<FlowCheck> }) {
+  const f = ko.flow;
+  const [result, setResult] = useState<FlowCheck | null>(null);
+  const [checking, setChecking] = useState(false);
+  const list = flows?.flows ?? [];
+  const lock = !!blocked;
+  const runCheck = async () => {
+    setChecking(true);
+    try {
+      setResult(await onCheck());
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <section className="sheet sheet-flow" aria-labelledby="flow-h">
+      <h3 id="flow-h">{f.title}</h3>
+      {list.length === 0 && (
+        <>
+          <p className="sheet-body">{f.intro}</p>
+          {blocked && <p className="sheet-files">{blocked}</p>}
+          <div className="sheet-actions">
+            <button className="primary-btn" onClick={() => onSend(f.sendMake)} disabled={lock}>{f.make}</button>
+            <button className="ghost-btn" onClick={() => onSend(f.sendTidy)} disabled={lock}>{f.tidy}</button>
+          </div>
+        </>
+      )}
+      {list.map((fl) => (
+        <div className="flow-card" key={fl.dir}>
+          <h4 className="flow-title">{fl.title}</h4>
+          <ol className="flow-chain">
+            {fl.stages.map((s) => {
+              const st = stageState(s);
+              return (
+                <li key={s.dir} className={`flow-stage is-${st.key}`}>
+                  <span className="flow-stage-name">{s.dir.replace(/_/g, " ")}</span>
+                  <span className="flow-stage-state"><span aria-hidden="true">{st.mark}</span> {f.stageState[st.key]}</span>
+                  {st.key === "fail" && s.reason && <span className="flow-stage-reason">{s.reason}</span>}
+                </li>
+              );
+            })}
+          </ol>
+          {blocked && <p className="sheet-files">{blocked}</p>}
+          <div className="sheet-actions">
+            <button className="ghost-btn" onClick={() => onSend(f.sendResume(fl.title))} disabled={lock}>{f.resume}</button>
+            <button className="ghost-btn" onClick={() => onSend(f.sendFresh(fl.title))} disabled={lock}>{f.fresh}</button>
+            <button className="ghost-btn" onClick={runCheck} disabled={checking}>{checking ? f.checking : f.check}</button>
+          </div>
+        </div>
+      ))}
+      {result && (
+        <div className="flow-result" role="status">
+          {result.issues.length === 0 ? (
+            <p>{result.note ?? f.allGood}</p>
+          ) : (
+            <ul>
+              {result.issues.map((i, n) => (
+                <li key={n}>
+                  <span className={`flow-level is-${i.level}`}>{i.level === "error" ? f.error : f.warn}</span> {i.msg}
+                  {i.file && <span className="flow-file"> {i.file}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <button className="ghost-btn" onClick={() => setResult(null)}>{f.close}</button>
+        </div>
+      )}
+      {list.length > 0 && (
+        <div className="flow-more">
+          <button className="ghost-btn" onClick={() => onSend(f.sendMake)} disabled={lock}>{f.makeMore}</button>
+          <button className="ghost-btn" onClick={() => onSend(f.sendTidy)} disabled={lock}>{f.tidy}</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** 하네스 면: 설치 → 신뢰 등록 동의 → 적용 중인 규칙을 강제 수준별로 */
-export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlocked, onInterview, onTest, onReadRule, onSaveRule, onToggleRule }: Props) {
+export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlocked, onInterview, onTest, flows, onFlowSend, onFlowCheck, onReadRule, onSaveRule, onToggleRule }: Props) {
   const [dev, setDev] = useState(false);
   const [busy, setBusy] = useState<"install" | "trust" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -224,6 +312,8 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
           </button>
         </div>
       </section>
+
+      <FlowSection flows={flows} blocked={interviewBlocked} onSend={onFlowSend} onCheck={onFlowCheck} />
 
       <div className="rules-head">
         <h3>{h.rulesTitle}</h3>

@@ -1,7 +1,7 @@
 //! harnessTemplate의 `harness` 바이너리 호출 (앱과 함께 배포되는 sidecar).
 //! 설치·생성·신뢰·보관·되돌리기는 직접 구현하지 않고 바이너리에 맡긴다 (project.md 고유 규칙).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tokio::process::Command;
 
@@ -43,6 +43,88 @@ pub async fn turn_diff(dir: &Path, since: i64) -> Result<Vec<Change>, String> {
     let (_, out) = run(dir, &["turn-diff", "--since", &since.to_string(), "--json"]).await?;
     let v: Vec<serde_json::Value> = serde_json::from_str(out.lines().last().unwrap_or("[]")).map_err(|e| format!("{e}: {out}"))?;
     Ok(v.iter().map(|c| Change { path: c["path"].as_str().unwrap_or("").into(), change: c["change"].as_str().unwrap_or("").into() }).collect())
+}
+
+// ---------------------------------------------------------------- 반복 업무 흐름 (`harness flow list|check --json`)
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub struct FlowStage {
+    pub dir: String,
+    pub title: String,
+    #[serde(default)]
+    pub contract: bool,
+    #[serde(default)]
+    pub outputs: u32,
+    /// "pass" | "fail" | None
+    #[serde(default)]
+    pub check: Option<String>,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub struct Flow {
+    pub dir: String,
+    pub title: String,
+    #[serde(default)]
+    pub stages: Vec<FlowStage>,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub struct FlowList {
+    #[serde(default)]
+    pub flows: Vec<Flow>,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub struct FlowIssue {
+    pub level: String,
+    #[serde(default)]
+    pub flow: String,
+    #[serde(default)]
+    pub file: String,
+    pub msg: String,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub struct FlowCheck {
+    #[serde(default)]
+    pub ok: bool,
+    #[serde(default)]
+    pub issues: Vec<FlowIssue>,
+    /// 점검을 못 했을 때 쉬운 안내 (하네스가 없거나 옛 버전)
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+/// 출력에서 JSON 줄을 찾아 읽는다. 종료 코드는 보지 않는다 (error가 있으면 1이어도 JSON은 나온다).
+fn parse_json<T: serde::de::DeserializeOwned>(out: &str) -> Option<T> {
+    out.lines().rev().map(str::trim).filter(|l| l.starts_with('{')).find_map(|l| serde_json::from_str(l).ok()).or_else(|| serde_json::from_str(out.trim()).ok())
+}
+
+pub fn parse_flow_list(out: &str) -> FlowList {
+    parse_json(out).unwrap_or_default()
+}
+
+pub fn parse_flow_check(out: &str) -> FlowCheck {
+    parse_json(out).unwrap_or_else(|| FlowCheck { ok: true, issues: vec![], note: Some("이 하네스 버전에는 흐름 점검이 아직 없어요. 하네스를 새로 설치하면 쓸 수 있어요.".into()) })
+}
+
+pub async fn flow_list(dir: &Path) -> FlowList {
+    if !installed(dir) {
+        return FlowList::default();
+    }
+    match run(dir, &["flow", "list", "--json"]).await {
+        Ok((_, out)) => parse_flow_list(&out),
+        Err(_) => FlowList::default(),
+    }
+}
+
+pub async fn flow_check(dir: &Path) -> FlowCheck {
+    match run(dir, &["flow", "check", "--json"]).await {
+        Ok((_, out)) => parse_flow_check(&out),
+        Err(_) => FlowCheck { ok: true, issues: vec![], note: Some("하네스 도구를 찾지 못해 점검하지 못했어요.".into()) },
+    }
 }
 
 // ---------------------------------------------------------------- 신뢰 등록 여부
@@ -334,6 +416,26 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn flow_json_parses() {
+        let l = parse_flow_list("{\"flows\":[{\"dir\":\"블로그-글\",\"title\":\"블로그 글\",\"stages\":[{\"dir\":\"01_조사\",\"title\":\"조사\",\"contract\":true,\"outputs\":2,\"check\":\"fail\",\"reason\":\"분량 초과\"},{\"dir\":\"02_초안\",\"title\":\"초안\",\"contract\":true,\"outputs\":0,\"check\":null,\"reason\":null}]}]}");
+        assert_eq!(l.flows.len(), 1);
+        assert_eq!(l.flows[0].stages[0].check.as_deref(), Some("fail"));
+        assert_eq!(l.flows[0].stages[0].reason.as_deref(), Some("분량 초과"));
+        assert_eq!(l.flows[0].stages[1].check, None);
+        // 옛 하네스(알 수 없는 명령)·깨진 출력은 빈 목록
+        assert!(parse_flow_list("unknown command: flow").flows.is_empty());
+        assert!(parse_flow_list("").flows.is_empty());
+    }
+
+    #[test]
+    fn flow_check_parses_even_with_noise() {
+        let c = parse_flow_check("경고\n{\"ok\":false,\"issues\":[{\"level\":\"error\",\"flow\":\"a\",\"file\":\"a/02/단계.md\",\"msg\":\"없어요\"}]}");
+        assert!(!c.ok && c.issues.len() == 1 && c.issues[0].level == "error" && c.note.is_none());
+        let old = parse_flow_check("unknown command");
+        assert!(old.ok && old.note.is_some());
+    }
 
     fn tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hb-rules-{tag}-{}", std::process::id()));

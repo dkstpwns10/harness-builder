@@ -4,10 +4,10 @@ import { Ledger } from "./components/Ledger";
 import { SkillsPanel } from "./components/SkillsPanel";
 import { Sidebar } from "./components/Sidebar";
 import { ko } from "./i18n/ko";
-import { detectClis, harnessGenerate, harnessInstall, harnessRules, harnessStatus, harnessTrust, inspectFolder, onTurnEvent, pickFolder, ruleRead, ruleToggle, ruleWrite, sendMessage, stopTurn, turnChanges, undoTurn } from "./lib/bridge";
+import { detectClis, flowCheck, flowList, harnessGenerate, harnessInstall, harnessRules, harnessStatus, harnessTrust, inspectFolder, onTurnEvent, pickFolder, ruleRead, ruleToggle, ruleWrite, sendMessage, stopTurn, turnChanges, undoTurn } from "./lib/bridge";
 import { smokeConfig, smokeWatch } from "./lib/smoke";
 import { applyEvent } from "./lib/turns";
-import type { CliStatus, Engine, FolderInfo, HarnessStatus, RulesView, Turn } from "./lib/types";
+import type { CliStatus, FlowList, Engine, FolderInfo, HarnessStatus, RulesView, Turn } from "./lib/types";
 
 const FOLDER_KEY = "hb.folder";
 const ENGINE_KEY = "hb.engine";
@@ -38,6 +38,7 @@ export default function App() {
   const [tab, setTab] = useState<"ledger" | "harness" | "skills">("ledger");
   const [hStatus, setHStatus] = useState<HarnessStatus | null>(null);
   const [hRules, setHRules] = useState<RulesView | null>(null);
+  const [hFlows, setHFlows] = useState<FlowList | null>(null);
   const folderRef = useRef<string | null>(folder);
   folderRef.current = folder;
   const turnsRef = useRef<Turn[]>([]);
@@ -58,6 +59,7 @@ export default function App() {
     const s = await harnessStatus(dir).catch(() => null);
     setHStatus(s);
     setHRules(s?.installed ? await harnessRules(dir).catch(() => null) : null);
+    setHFlows(s?.installed ? await flowList(dir).catch(() => null) : null);
     inspectFolder(dir).then(setFolderInfo, () => setFolderInfo({ exists: false, name: dir, harness: false, harnessVersion: null }));
   }, []);
 
@@ -65,6 +67,7 @@ export default function App() {
     setFolderInfo(null);
     setHStatus(null);
     setHRules(null);
+    setHFlows(null);
     if (folder) refreshHarness(folder);
   }, [folder, refreshHarness]);
 
@@ -78,6 +81,8 @@ export default function App() {
       if (event.kind === "done" || event.kind === "error") {
         const t = turnsRef.current.find((x) => x.id === id);
         const dir = folderRef.current;
+        // 흐름 폴더는 사용자 작업 폴더에 있어서, 어떤 답이든 끝나면 단계 상태를 새로 읽는다
+        if (dir) flowList(dir).then((l) => folderRef.current === dir && setHFlows(l), () => {});
         if (t?.since && dir) {
           const sync = turnChanges(dir, t.since)
             .then(async (changes) => {
@@ -219,6 +224,12 @@ export default function App() {
           <HarnessPanel
             status={hStatus}
             rules={hRules}
+            flows={hFlows}
+            onFlowSend={(text) => {
+              setTab("ledger");
+              send(text);
+            }}
+            onFlowCheck={() => flowCheck(folder ?? "")}
             interviewBlocked={blocked ?? (turns.some((t) => t.status === "running") ? ko.interview.busy : null)}
             onInterview={() => {
               setTab("ledger");

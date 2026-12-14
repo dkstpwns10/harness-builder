@@ -1,6 +1,6 @@
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
 import { ko } from "../i18n/ko";
-import type { Change, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent } from "./types";
+import type { Change, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -34,6 +34,8 @@ export const harnessStatus = (dir: string) => call<HarnessStatus>("harness_statu
 export const harnessInstall = (dir: string, dev: boolean) => call<string>("harness_install", { dir, dev }, () => mock.install(dev));
 export const harnessTrust = (dir: string) => call<string>("harness_trust", { dir }, () => mock.trust());
 export const harnessRules = (dir: string) => call<RulesView>("harness_rules", { dir }, () => mock.rules());
+export const flowList = (dir: string) => call<FlowList>("flow_list", { dir }, () => mock.flowList());
+export const flowCheck = (dir: string) => call<FlowCheck>("flow_check", { dir }, () => mock.flowCheck());
 export const harnessGenerate = (dir: string) => call<string>("harness_generate", { dir }, () => mock.generate());
 export const ruleRead = (dir: string, name: string) => call<RuleDetail>("project_rule_read", { dir, name }, () => mock.ruleRead(name));
 export const ruleWrite = (dir: string, name: string, body: string) => call<string>("project_rule_write", { dir, name, body }, () => mock.ruleWrite(name, body));
@@ -152,6 +154,26 @@ const mock = {
         { level: "C", title: "완료는 근거로 판정", detail: "\"완료했습니다\"는 근거가 아니다", source: "core · r40-done" },
       ],
     };
+  },
+  async flowList(): Promise<FlowList> {
+    await wait(150);
+    if (params.get("flows") === "none") return { flows: [] };
+    return {
+      flows: [
+        {
+          dir: "블로그-글", title: "블로그 글",
+          stages: [
+            { dir: "01_조사", title: "조사 - 자료 모으기", contract: true, outputs: 2, check: "pass", reason: null },
+            { dir: "02_초안", title: "초안 - 글 쓰기", contract: true, outputs: 1, check: "fail", reason: "분량이 1,500자를 넘었어요" },
+            { dir: "03_다듬기", title: "다듬기", contract: true, outputs: 0, check: null, reason: null },
+          ],
+        },
+      ],
+    };
+  },
+  async flowCheck(): Promise<FlowCheck> {
+    await wait(300);
+    return { ok: true, issues: [{ level: "warn", flow: "블로그-글", file: "블로그-글/흐름.md", msg: "안내판이 60줄을 넘었어요. 내용은 단계 폴더로 옮기고 가리키기만 해 주세요." }] };
   },
   async generate() {
     await wait(500);

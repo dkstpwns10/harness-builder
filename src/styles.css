@@ -415,3 +415,23 @@ h1, h2, h3, p { margin: 0; }
 .skill-add input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); }
 .skill-add input:focus-visible { outline: 2px solid var(--pen); outline-offset: 1px; }
 .rule-confirm-inline { font-size: 13px; color: var(--ink); }
+
+/* 반복 업무 흐름 */
+.flow-card { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.flow-title { font-size: 16px; font-weight: 700; }
+.flow-chain { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 0; }
+.flow-stage { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 150px; max-width: 220px; padding: 6px 12px; border: 1px solid var(--rule-strong); border-radius: 6px; margin-right: 26px; }
+.flow-stage:not(:last-child)::after { content: "→"; position: absolute; right: -22px; top: 8px; color: var(--ink-soft); }
+.flow-stage-name { font-weight: 600; font-size: 14px; }
+.flow-stage-state { font-size: 13px; color: var(--ink-soft); }
+.flow-stage.is-pass .flow-stage-state { color: var(--ok-ink); font-weight: 600; }
+.flow-stage.is-fail { border-color: var(--red); background: var(--red-wash); }
+.flow-stage.is-fail .flow-stage-state { color: var(--red); font-weight: 600; }
+.flow-stage-reason { font-size: 12.5px; color: var(--ink-soft); }
+.flow-result { border-top: 1px solid var(--rule); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; font-size: 14px; }
+.flow-result ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.flow-level { font-weight: 700; }
+.flow-level.is-error { color: var(--red); }
+.flow-level.is-warn { color: var(--warn-ink); }
+.flow-file { font-size: 12.5px; color: var(--ink-soft); }
+.flow-more { display: flex; gap: 10px; }

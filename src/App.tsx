@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HarnessPanel } from "./components/HarnessPanel";
+import { FlowsPanel } from "./components/FlowsPanel";
+import { HomePanel } from "./components/HomePanel";
+import { RulesPanel } from "./components/RulesPanel";
 import { Orders } from "./components/Orders";
 import { SkillsPanel } from "./components/SkillsPanel";
-import { TopBar } from "./components/TopBar";
+import { TopBar, type Tab } from "./components/TopBar";
 import { ko } from "./i18n/ko";
 import { entryOf, loadHistory, seedHistory, upsertHistory, type HistoryEntry } from "./lib/history";
 import {
@@ -21,13 +23,14 @@ import {
   ruleToggle,
   ruleWrite,
   sendMessage,
+  skillsInstalled,
   stopTurn,
   turnChanges,
   undoTurn,
 } from "./lib/bridge";
 import { smokeConfig, smokeWatch } from "./lib/smoke";
 import { applyEvent } from "./lib/turns";
-import type { CliStatus, FlowList, Engine, FolderInfo, HarnessStatus, RulesView, Turn } from "./lib/types";
+import type { CliStatus, FlowList, Engine, FolderInfo, HarnessStatus, InstalledSkill, RulesView, Turn } from "./lib/types";
 
 const FOLDER_KEY = "hb.folder";
 const ENGINE_KEY = "hb.engine";
@@ -60,11 +63,13 @@ export default function App() {
   const [engine, setEngine] = useState<Engine>(loadEngine);
   const [engineNote, setEngineNote] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
-  // 개발·검증용: 주소의 ?tab=harness|skills 로 첫 탭을 고른다
-  const [tab, setTab] = useState<"ledger" | "harness" | "skills">(() => {
+  // 개발·검증용: 주소의 ?tab=home|rules|flows|skills|try 로 첫 탭을 고른다
+  const [tab, setTab] = useState<Tab>(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    return t === "harness" || t === "skills" ? t : "ledger";
+    return t === "rules" || t === "flows" || t === "skills" || t === "try" ? t : "home";
   });
+  const [skills, setSkills] = useState<InstalledSkill[]>([]);
+  const [skipped, setSkipped] = useState<string[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const saved = useRef(new Map<string, string>());
   const [hStatus, setHStatus] = useState<HarnessStatus | null>(null);
@@ -93,6 +98,28 @@ export default function App() {
     setHFlows(s?.installed ? await flowList(dir).catch(() => null) : null);
     inspectFolder(dir).then(setFolderInfo, () => setFolderInfo({ exists: false, name: dir, harness: false, harnessVersion: null }));
   }, []);
+
+  // 설치된 스킬: 폴더·설치 상태가 바뀔 때, 스킬 탭에서 돌아올 때 다시 읽는다
+  const installed = !!hStatus?.installed;
+  useEffect(() => {
+    if (!folder || !installed || tab === "skills") return;
+    let live = true;
+    skillsInstalled(folder).then((l) => live && setSkills(l), () => live && setSkills([]));
+    return () => {
+      live = false;
+    };
+  }, [folder, installed, tab]);
+  useEffect(() => {
+    if (!installed) setSkills([]);
+  }, [installed]);
+  // 건너뛴 선택 단계(흐름·스킬)는 폴더마다 기억한다
+  useEffect(() => {
+    try {
+      setSkipped(JSON.parse(localStorage.getItem(`hb.skip.${folder}`) ?? "[]"));
+    } catch {
+      setSkipped([]);
+    }
+  }, [folder]);
 
   useEffect(() => {
     setFolderInfo(null);
@@ -186,7 +213,7 @@ export default function App() {
         return { changes, undoButton: !!btn, undone: document.querySelector(".undone")?.textContent ?? null };
       };
       onTurnEvent(smokeWatch(Date.now(), clis, after));
-      setTab("ledger"); // 규칙 만들기 버튼과 같은 경로: 장부 화면에서 답을 본다
+      setTab("try"); // 규칙 만들기 버튼과 같은 경로: 써 보기 화면에서 답을 본다
       send(c.interview ? `${ko.interview.start}\n\n${c.prompt}` : c.prompt, c.engine);
     })();
   });
@@ -254,17 +281,23 @@ export default function App() {
     }
   };
 
+  const interviewBlocked = blocked ?? (turns.some((t) => t.status === "running") ? ko.interview.busy : null);
+  // AI에게 보내는 버튼은 보낸 뒤 써 보기로 넘어가 답을 보여 준다
+  const sendTry = (text: string) => {
+    setTab("try");
+    send(text);
+  };
+  const startInterview = () => sendTry(ko.interview.start);
+
   return (
     <div className="app">
       <TopBar tab={tab} onTab={setTab} clis={clis} onRecheck={recheck} folder={folder} folderInfo={folderInfo} onPickFolder={choose} />
       <main className="tab-body" aria-label={ko.tabs[tab]}>
-        {tab === "ledger" ? (
+        {tab === "try" ? (
           <Orders
             history={history}
             flows={hFlows}
-            hStatus={hStatus}
-            hRules={hRules}
-            onGoHarness={() => setTab("harness")}
+            onGoHarness={() => setTab("home")}
             engine={engine}
             engineNote={engineNote}
             onEngine={(e) => {
@@ -314,25 +347,13 @@ export default function App() {
                   if (folder) await refreshHarness(folder);
                 }}
               />
-            ) : (
-              <HarnessPanel
+            ) : tab === "rules" ? (
+              <RulesPanel
                 status={hStatus}
                 rules={hRules}
-                flows={hFlows}
-                onFlowSend={(text) => {
-                  setTab("ledger");
-                  send(text);
-                }}
-                onFlowCheck={() => flowCheck(folder ?? "")}
-                interviewBlocked={blocked ?? (turns.some((t) => t.status === "running") ? ko.interview.busy : null)}
-                onInterview={() => {
-                  setTab("ledger");
-                  send(ko.interview.start);
-                }}
-                onTest={() => {
-                  setTab("ledger");
-                  send(ko.interview.test);
-                }}
+                interviewBlocked={interviewBlocked}
+                onInterview={startInterview}
+                onTest={() => sendTry(ko.interview.test)}
                 onReadRule={(name) => ruleRead(folder ?? "", name)}
                 onSaveRule={async (name, body) => {
                   if (!folder) return;
@@ -350,6 +371,32 @@ export default function App() {
                     await refreshHarness(folder);
                   }
                 }}
+              />
+            ) : tab === "flows" ? (
+              <FlowsPanel flows={hFlows} interviewBlocked={interviewBlocked} onFlowSend={sendTry} onFlowCheck={() => flowCheck(folder ?? "")} />
+            ) : (
+              <HomePanel
+                folder={folder}
+                folderName={folderInfo?.name ?? folder?.split(/[\\/]/).filter(Boolean).pop() ?? ""}
+                status={hStatus}
+                rules={hRules}
+                flows={hFlows}
+                skills={skills}
+                clis={clis}
+                history={history}
+                running={turns.some((t) => t.status === "running")}
+                skipped={skipped}
+                interviewBlocked={interviewBlocked}
+                onSkip={(k) => {
+                  const next = [...skipped, k];
+                  setSkipped(next);
+                  try {
+                    localStorage.setItem(`hb.skip.${folder}`, JSON.stringify(next));
+                  } catch {
+                    /* 저장이 안 돼도 이번 실행에서는 쓴다 */
+                  }
+                }}
+                onPickFolder={choose}
                 onInstall={async (dev) => {
                   if (!folder) return;
                   await harnessInstall(folder, dev);
@@ -360,6 +407,9 @@ export default function App() {
                   await harnessTrust(folder);
                   await refreshHarness(folder);
                 }}
+                onInterview={startInterview}
+                onSend={sendTry}
+                onGo={setTab}
               />
             )}
           </div>

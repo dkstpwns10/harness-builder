@@ -89,10 +89,11 @@ const mock = {
       { id: "gemini", installed: true, path: "~/.local/bin/gemini", version: "0.73.0", login: "yes" },
     ];
   },
-  installed: params.get("state") !== "noharness",
-  hasRules: params.get("state") !== "norules",
+  // 개발용 ?stage=1..6: 완성 단계별 화면 (1 설치 전 · 2 신뢰 전 · 3 규칙 없음 · 4 흐름 없음 · 5 스킬 없음 · 6 시험 전)
+  installed: params.get("state") !== "noharness" && Number(params.get("stage") || 2) > 1,
+  hasRules: params.get("state") !== "norules" && Number(params.get("stage") || 4) > 3,
   interviewTurn: false,
-  trusted: false,
+  trusted: Number(params.get("stage") || 0) > 2,
   async inspect(dir: string): Promise<FolderInfo> {
     return { exists: true, name: dir.split("/").pop() || dir, harness: this.installed, harnessVersion: this.installed ? "0.3.0" : null };
   },
@@ -157,7 +158,7 @@ const mock = {
   },
   async flowList(): Promise<FlowList> {
     await wait(150);
-    if (params.get("flows") === "none") return { flows: [] };
+    if (params.get("flows") === "none" || params.get("stage") === "4") return { flows: [] };
     return {
       flows: [
         {
@@ -249,7 +250,7 @@ const mock = {
 const mockCommit = "0123456789abcdef0123456789abcdef01234567";
 const mockSkills = {
   custom: [] as string[],
-  installed: [] as InstalledSkill[],
+  installed: (Number(params.get("stage") || 0) >= 6 ? [{ name: "docx", source: "anthropics/skills/skills", path: "skills/docx", commit: "a1b2c3d", sha256: "00", installedAt: "2026-12-11T09:30:00Z", badge: "safe", off: false, present: true }] : []) as InstalledSkill[],
   updateName: "brand-guidelines",
   catalog: [
     { name: "brand-guidelines", description: "Applies Anthropic's official brand colors and typography to any sort of artifact that may benefit from having Anthropic's look-and-feel." },

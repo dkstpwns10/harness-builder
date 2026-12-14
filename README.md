@@ -11,13 +11,14 @@
 - 작업 폴더 고르기, 그 폴더의 하네스 설치 여부
 - AI에게 일 맡기기: 답이 장부에 실시간으로 적히고, 도구 사용(파일 읽음·고침·명령 실행)이 줄로, 응답마다 결산(걸린 시간, 바뀐 파일)으로 닫힌다. 멈추기, 이어서 대화(같은 세션), 새 장
 - 한글 입력 조합 중 Enter는 보내지 않는다
-- **하네스 면**: 작업 폴더에 하네스 설치(기본 + 선택: 개발), 신뢰 등록(바뀌는 파일 두 곳을 보여 주고 동의를 받은 뒤 `harness trust`), 적용 중인 규칙을 강제 수준별로 — 도구가 막음(A) · 하네스가 막거나 보관(B) · AI에게 요청(C)
+- **화면 구성**: 탭은 내 하네스(첫 화면: 완성 단계 6칸·다음 한 걸음·구성 숫자·AI별 적용 상태·이어서 할 일) · 규칙 · 흐름 · 스킬 · 써 보기(AI에게 일 맡기기, 끝낸 일 기록). AI에게 보내는 버튼은 보낸 뒤 써 보기로 넘어간다
+- **내 하네스·규칙**: 작업 폴더에 하네스 설치(기본 + 선택: 개발), 신뢰 등록(바뀌는 파일 두 곳을 보여 주고 동의를 받은 뒤 `harness trust`), 적용 중인 규칙을 강제 수준별로 — 도구가 막음(A) · 하네스가 막거나 보관(B) · AI에게 요청(C)
 - **이번 답 되돌리기**: 하네스가 있으면 보내기 직전에 `harness checkpoint`, 끝나면 `turn-diff`로 턴 전후를 비교해 결산에 바뀐 파일(고침·새로 만듦·지움)을 적고, 가장 최근 답은 `undo-turn`으로 통째로 되돌린다. Claude가 셸 명령으로 바꾼 파일도 잡힌다
 - **함께 일할 AI 고르기 (M2·M3)**: 설치·로그인된 Claude Code·Codex (Gemini CLI는 개인 계정 서비스 종료로 꺼 둠). Codex는 `codex exec --json`(쓰기는 작업 폴더 안만, 승인 묻기 없음, 이어 말하기는 `exec resume`)으로 돌리고 같은 장부·결산·되돌리기를 쓴다. hook 신뢰 우회(`--dangerously-bypass-hook-trust`)는 `harness manifest`가 경고 없이 끝날 때만 붙인다
-- **인터뷰로 내 규칙 만들기 (M2)**: 하네스 면의 "규칙 만들기" → AI가 `harness-start` skill로 일·결과물·지킬 것·완료 확인을 묻고 `.harness/project/` 에 규칙을 쓴다 → 턴이 끝나면 앱이 `harness generate`로 반영하고 "내가 정한 규칙" 묶음에 보인다
+- **인터뷰로 내 규칙 만들기 (M2)**: 규칙 탭·내 하네스의 인터뷰 → AI가 `harness-start` skill로 일·결과물·지킬 것·완료 확인을 묻고 `.harness/project/` 에 규칙을 쓴다 → 턴이 끝나면 앱이 `harness generate`로 반영하고 "내가 정한 규칙" 묶음에 보인다
 - **내 규칙 카드 (M2)**: 펼쳐 읽기, 고치기(맨 위 설정 부분은 보존, CRLF 포함), 끄기(지우지 않고 `.harness/project/rules-off/`로)·다시 켜기, "규칙 시험해 보기"(작은 일을 실제로 시키고 따른 규칙을 적게 함). 바꿀 때마다 checkpoint 뒤 `harness generate`
 - **스킬 (M3)**: 스킬 탭. 출처는 공식 `anthropics/skills` + 사용자가 등록한 GitHub 저장소. 인터뷰 결과(`project.md`)로 AI가 읽기 전용 실행에서 최대 5개 추천. 설치 전 검사 — 커밋 고정으로 받아 정적 검사(스크립트, 네트워크, 삭제, 비밀, 셸, 난독화. LICENSE 제외, 설명 글 속 표현은 참고만) + AI 쉬운 요약 → 안전/주의/위험 배지, **위험은 설치 불가**. 설치는 `.harness/project/skills/` + `skills.lock`(출처·커밋·내용 지문) → generate가 각 CLI 위치로 복사. 끄기, 새 버전 확인(자동 업데이트 없음)
-- **반복 업무 흐름 카드**: 하네스 탭에서 `harness flow list --json`으로 흐름·단계 상태(비어 있음/결과 있음/점검 통과/점검 실패)를 보여 주고, 이어서 하기·새 회차 시작·흐름 점검(`flow check --json`)과 흐름 만들기·폴더 정리 제안(채팅으로 harness-flow·harness-tidy skill 요청). 하네스가 옛 버전이면 조용히 빈 목록
+- **반복 업무 흐름 카드**: 흐름 탭에서 `harness flow list --json`으로 흐름·단계 상태(비어 있음/결과 있음/점검 통과/점검 실패)를 보여 주고, 이어서 하기·새 회차 시작·흐름 점검(`flow check --json`)과 흐름 만들기·폴더 정리 제안(채팅으로 harness-flow·harness-tidy skill 요청). 하네스가 옛 버전이면 조용히 빈 목록
 - `harness` 바이너리는 sidecar(`src-tauri/binaries/harness-<target>`)로 함께 배포한다 — `scripts/sync-harness.sh`로 harnessTemplate에서 빌드해 넣는다
 
 ## 개발

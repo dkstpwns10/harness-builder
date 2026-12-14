@@ -6,7 +6,7 @@ import type { CliStatus, FolderInfo } from "../lib/types";
 import { loadTheme, saveTheme, type Theme } from "../lib/theme";
 import { IconChevron, IconFolder, IconMonitor, IconMoon, IconRefresh, IconSun } from "./Icons";
 
-export type Tab = "ledger" | "harness" | "skills";
+export type Tab = "home" | "rules" | "flows" | "skills" | "try";
 
 function lampOf(c: CliStatus | undefined, loading: boolean): "" | "off" | "warn" {
   if (loading || !c || !c.installed) return "off";
@@ -125,7 +125,7 @@ export function TopBar({ tab, onTab, clis, onRecheck, folder, folderInfo, onPick
     <header className="topbar chrome">
       <h1 className="topbar-title"><Mark size={26} />{ko.appName}</h1>
       <div className="tabs" role="tablist" aria-label="화면 고르기">
-        {(["ledger", "harness", "skills"] as const).map((k) => (
+        {(["home", "rules", "flows", "skills", "try"] as const).map((k) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className="tab" onClick={() => onTab(k)}>
             {ko.tabs[k]}
           </button>

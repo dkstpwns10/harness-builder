@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ko } from "../i18n/ko";
 import type { HistoryEntry } from "../lib/history";
-import type { FlowList, HarnessStatus, RulesView } from "../lib/types";
+import type { FlowList } from "../lib/types";
 import { Avatar } from "./Avatar";
 
 const H = ko.ledger.home;
@@ -27,8 +27,8 @@ export interface Todo {
   text?: string;
 }
 
-/** 이어서 할 일: 멈춘·못 끝낸 일, 흐름의 다음 단계, 덜 된 준비 */
-export function buildTodo(history: HistoryEntry[], flows: FlowList | null, hStatus: HarnessStatus | null, hRules: RulesView | null): Todo[] {
+/** 이어서 할 일: 멈춘·못 끝낸 일, 흐름의 다음 단계 (준비 항목은 내 하네스의 완성 단계가 맡는다) */
+export function buildTodo(history: HistoryEntry[], flows: FlowList | null): Todo[] {
   const out: Todo[] = [];
   const newest = [...history].sort((a, b) => b.startedAt - a.startedAt);
   const seen = new Set<string>();
@@ -53,16 +53,6 @@ export function buildTodo(history: HistoryEntry[], flows: FlowList | null, hStat
       text: ko.flow.sendResume(f.title),
     });
     if (out.length >= 4) break;
-  }
-  if (hStatus) {
-    const why = !hStatus.installed
-      ? H.setupInstall
-      : !hStatus.trust.claude || !hStatus.trust.codex
-        ? H.setupTrust
-        : hRules && !hRules.items.some((r) => r.source.startsWith("project ·"))
-          ? H.setupRules
-          : null;
-    if (why) out.push({ key: "setup", state: H.stateSetup, title: why, action: H.goHarness, run: "harness" });
   }
   return out;
 }
@@ -158,17 +148,13 @@ export function Home({ folder, history, todo, running, onFill, onSend, onGoHarne
   return (
     <div className="home">
       <header className="home-head">
-        {first ? (
-          <h2 className="page-title">{ko.ledger.emptyTitle}</h2>
-        ) : (
-          <>
-            <h2 className="page-title">{name}</h2>
-            <p className="home-sum muted">
-              {H.todayDone} <b className="num">{today.filter((e) => e.status === "done").length}</b> · {H.changedFilesLabel} <b className="num">{filesToday}</b>
-            </p>
-          </>
+        <h2 className="page-title">{ko.ledger.tryTitle}</h2>
+        <p className="muted home-body">{ko.ledger.tryBody}</p>
+        {!first && (
+          <p className="home-sum muted">
+            {name} · {H.todayDone} <b className="num">{today.filter((e) => e.status === "done").length}</b> · {H.changedFilesLabel} <b className="num">{filesToday}</b>
+          </p>
         )}
-        {first && <p className="muted home-body">{ko.ledger.emptyBody}</p>}
       </header>
 
       {todo.length > 0 && (

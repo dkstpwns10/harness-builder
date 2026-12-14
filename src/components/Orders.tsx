@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { EDIT_TOOLS, ko } from "../i18n/ko";
 import type { HistoryEntry } from "../lib/history";
-import type { Block, CliStatus, Engine, FlowList, HarnessStatus, RulesView, Turn } from "../lib/types";
+import type { Block, CliStatus, Engine, FlowList, Turn } from "../lib/types";
 import { Avatar } from "./Avatar";
 import { Home, RecentSide, buildTodo } from "./OrdersHome";
 import { IconSend, IconStop } from "./Icons";
@@ -165,12 +165,10 @@ interface Props {
   clis: CliStatus[] | null;
   history: HistoryEntry[];
   flows: FlowList | null;
-  hStatus: HarnessStatus | null;
-  hRules: RulesView | null;
   onGoHarness: () => void;
 }
 
-export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop, onNewPage, engine, engineNote, onEngine, clis, history, flows, hStatus, hRules, onGoHarness }: Props) {
+export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop, onNewPage, engine, engineNote, onEngine, clis, history, flows, onGoHarness }: Props) {
   const [text, setText] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -226,7 +224,7 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
     input.current?.focus();
   };
 
-  const todo = buildTodo(history, flows, hStatus, hRules);
+  const todo = buildTodo(history, flows);
   return (
     <div className={turns.length === 0 ? "orders is-home" : "orders"}>
       <div className="talk">

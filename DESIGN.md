@@ -48,9 +48,11 @@ Scale: xs 12 · sm 13 메타 · md 15 본문 · lg 17 구역 제목 · xl 20 대
 - 해요체. 버튼은 동사형 짧게("되돌리기", "주문표 걸기"). 오류 = 무엇이 + 어떻게. B-20 단어 금지.
 
 ## Layout
-- 창 = 위 띠(`--bar-h` 60, 흰 바탕 + hairline: 워드마크 · 알약 탭 · 연결된 AI(점+이름, 메뉴) · 폴더 알약 버튼(메뉴: 경로·하네스 상태·바꾸기) · 테마 아이콘 버튼) + 탭 내용. 창은 스크롤하지 않고 내용 칸만.
-- 맡긴 일 탭: 대화형 한 단(`--read-max`): 요청 → AI가 한 일(작은 줄) → 답 → 마감 줄(✓ 끝났어요 · 파일 n개 · 초, 최근 답만 되돌리기). 일 사이는 여백 + hairline, 상자 없음. 아래 고정 입력(칩으로 AI 고르기 + 둥근 입력 + 잉크 보내기). 오른쪽 칸(`--side-w`): 이번 대화에서 바뀐 파일, 1100 미만에선 숨기고 마감 줄에서 펼침.
-- 하네스·스킬 탭: 화면 제목(2xl) + 구역(`section-head`, 줄 없음, 사이 space-8). 채운 칸은 독립 물건(흐름 단계, 스킬 하나, 안내)에만 (B-04).
+- 하네스가 주인공(2026-12-15 사용자: "하네스 만들려고 만든 앱인데 메인이 아닌 느낌"). 탭(알약) = **내 하네스**(기본) · 규칙 · 흐름 · 스킬 · 써 보기.
+- 위 띠(`--bar-h` 60, 흰 바탕 + hairline): 마크+워드마크 · 탭 · 연결된 AI(클/코 아바타, 메뉴) · 폴더 알약 버튼 · 테마. 창은 스크롤하지 않고 내용 칸만.
+- 내 하네스: 폴더 이름 + 한 줄 → 완성 단계 6칸(설치·AI 등록·내 일 인터뷰·흐름(선택)·스킬(선택)·시험) → 다음 한 걸음 카드(주 버튼 하나) → 구성 4칸(규칙·흐름·스킬·안전장치 숫자) → AI별 적용 상태 → 이어서 할 일.
+- 규칙·흐름·스킬: 화면 제목(2xl) + 구역(줄 없음, 사이 space-8). 채운 칸은 독립 물건에만(B-04).
+- 써 보기: 대화형 한 단(요청 → AI가 한 일 → 답 → 마감 줄) + 아래 고정 입력 + 오른쪽 칸. 대화가 비면 끝낸 일 기록(날짜별)·이어서 할 일. AI에게 보내는 버튼은 어느 탭에서든 보낸 뒤 써 보기로 이동.
 
 ## Components (`src/styles/ui.css`, 클래스)
 | Component | Class | Variants / states |
@@ -84,9 +86,9 @@ Scale: xs 12 · sm 13 메타 · md 15 본문 · lg 17 구역 제목 · xl 20 대
 글자 우선. 아이콘은 폴더·다시 확인·닫기처럼 관례가 있는 곳에만 `src/components/Icons.tsx`의 선 아이콘(1.5px).
 
 ## Screen files
-- 위 띠 `src/components/TopBar.tsx` + `src/styles/shell.css` (`.bar-btn`, `.pop-menu`) · 맡긴 일 `Orders.tsx` + `orders.css` · 하네스 `HarnessPanel.tsx` + `harness.css`(`.hx-*`) · 스킬 `SkillsPanel.tsx` + `skills.css`(`.skill*`) · 테마 `src/lib/theme.ts`.
+- 위 띠 `TopBar.tsx`+`shell.css` · 내 하네스 `HomePanel.tsx`+`home.css` · 규칙 `RulesPanel.tsx` · 흐름 `FlowsPanel.tsx` · 설치/신뢰 `SetupCards.tsx`(+`harness.css`) · 스킬 `SkillsPanel.tsx`+`skills.css` · 써 보기 `Orders.tsx`·`OrdersHome.tsx`+`orders.css` · 기록 `src/lib/history.ts` · 마크 `Mark.tsx` · AI 아바타 `Avatar.tsx`.
 - 공통 후보(세 번째 쓰임이 생기면 ui.css로): `.skill` 칸 ≈ `.ticket` 모양, `.bar-btn`/`.pop-menu`.
-- 검증 주소(브라우저 mock): `/?folder=<경로>`, `&tab=harness|skills`, `&flows=none`, `/showcase/`.
+- 검증 주소(브라우저 mock): `/?folder=<경로>`, `&tab=rules|flows|skills|try`, `&stage=1..6`(완성 단계), `&seed=history`(끝낸 일), `&flows=none`, `/showcase/`.
 
 ## 미정
 - 레일에 주문표가 수십 장일 때의 묶음(날짜별 접기) — 실제 사용량을 보고.
@@ -103,6 +105,7 @@ Scale: xs 12 · sm 13 메타 · md 15 본문 · lg 17 구역 제목 · xl 20 대
 |---|---|---|---|
 | 2026-12-15 | A안 주문표 레일, ink-only 강조, IBM Plex KR+Condensed | 사용자 선택, 맡긴 일=주문표가 "누가 무엇을 맡겼고 끝났나"를 바로 보여 줌 | 금전출납부(장부) 세계, Pretendard |
 | 2026-12-15 | 1차(주방 주문표) 기각 → 데이트스팟 v3 언어로 전환, Pretendard | 사용자: "죄다 구림", 데이트스팟이 마음에 듦 | A안 토큰·IBM Plex |
+| 2026-12-15 | 탭 구조를 하네스 중심으로(내 하네스 첫 화면, 맡긴 일 → 써 보기) | 사용자 지적 "메인이 아닌 느낌" | 맡긴 일 첫 화면 |
 | 2026-12-15 | 이름 하네스 + 걸린 두 고리 마크 | 사용자: "A안 로고에 B안의 이름" | 하네스 빌더 |
 | 2026-12-15 | AI 두 색(클/코), 끝낸 일 기록·이어서 할 일 홈, 범용 예시 | 사용자: "특색이 없어졌어", 완료·이어서 할 일 표시 요청, "범용이라니까" | — |
 | 2026-12-15 | 모든 탭 내용 왼쪽 정렬(같은 여백), 위 띠 전용 토큰 | 자체 점검: 탭마다 시작선이 달랐고 다크에서 띠가 밝게 튐 | — |

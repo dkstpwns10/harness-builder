@@ -1,4 +1,5 @@
 import type { Engine, Turn } from "./types";
+import { choiceSummary, parseChoices } from "./choices";
 
 /** 끝난 일 하나의 요약. 폴더별로 localStorage에 남긴다. */
 export interface HistoryFile {
@@ -44,7 +45,8 @@ function rel(path: string, folder: string): string {
 
 export function entryOf(t: Turn, folder: string): HistoryEntry | null {
   if (t.status === "running") return null;
-  const text = t.blocks.filter((b) => b.type === "text").map((b) => (b.type === "text" ? b.text : "")).join("\n\n");
+  const parsed = t.blocks.filter((b) => b.type === "text").map((b) => parseChoices(b.type === "text" ? b.text : ""));
+  const text = [...parsed.map((p) => p.body), choiceSummary(parsed.flatMap((p) => p.blocks))].filter(Boolean).join("\n\n");
   let files: HistoryFile[] = [];
   if (t.changes) files = t.changes.map((c) => ({ path: c.path, kind: c.change }));
   else {

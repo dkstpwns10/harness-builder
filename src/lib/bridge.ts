@@ -195,10 +195,22 @@ const mock = {
   emit(turnId: string, event: UiEvent, at: number) {
     this.timers.push(window.setTimeout(() => this.listeners.forEach((l) => l({ turnId, event })), at));
   },
+  /** 선택 블록이 든 답 (시험용). 프롬프트에 "둘"이 있으면 블록 두 개. */
+  async sendChoices(turnId: string, prompt: string): Promise<number> {
+    this.emit(turnId, { kind: "session", sessionId: "mock-session", model: "mock" }, 300);
+    const one = "```선택\n질문: 보고서 표는 어떤 순서로 정리할까요?\n- 거래처 이름순 (추천) | 찾기 쉬워요\n- 매출 많은 순 | 중요한 곳이 먼저 보여요\n- 날짜순 | 최근 거래부터 보여요\n```";
+    const two = "```선택\n질문: 표는 어떤 순서로 정리할까요?\n- 거래처 이름순 (추천) | 찾기 쉬워요\n- 매출 많은 순\n```\n\n```선택\n질문(여러 개): 어떤 것을 넣을까요?\n- 합계 줄 | 맨 아래에 더해요\n- 그래프\n- 요약 문장 (추천)\n```";
+    const text = `정리 방식은 취향에 따라 달라서 먼저 여쭤볼게요.\n\n${/둘|두 개/.test(prompt) ? two : one}`;
+    [...text].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: "msg_mock_c", text: ch }, 600 + i * 6));
+    const end = 600 + text.length * 6 + 200;
+    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: end, sessionId: "mock-session" }, end);
+    return this.installed ? Math.floor(Date.now() / 1000) : 0;
+  },
   async send(turnId: string, prompt: string, engine: Engine): Promise<number> {
     this.interviewTurn = prompt.startsWith(ko.interview.start);
     const m1 = "msg_mock_1";
     const m2 = "msg_mock_2";
+    if (/골라|물어/.test(prompt)) return this.sendChoices(turnId, prompt);
     if (engine === "codex") return this.sendCodex(turnId);
     if (engine === "gemini") return this.sendGemini(turnId);
     this.emit(turnId, { kind: "session", sessionId: "mock-session", model: "mock" }, 300);

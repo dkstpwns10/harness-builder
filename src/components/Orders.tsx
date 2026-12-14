@@ -4,6 +4,8 @@ import type { HistoryEntry } from "../lib/history";
 import type { Block, CliStatus, Engine, FlowList, Turn } from "../lib/types";
 import { Avatar } from "./Avatar";
 import { Home, RecentSide, buildTodo } from "./OrdersHome";
+import { Choices, type Picked } from "./Choices";
+import { parseChoices } from "../lib/choices";
 import { IconSend, IconStop } from "./Icons";
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit", hour12: true });
@@ -67,14 +69,21 @@ interface JobProps {
   onUndo: (id: string) => void;
   filesOpen: boolean;
   onFiles: () => void;
+  picked?: Picked;
+  chooseOff: boolean;
+  onChoose: (text: string, picked: Picked) => void;
+  onOther: (question: string) => void;
 }
 
-function Job({ t, folder, latest, onUndo, filesOpen, onFiles }: JobProps) {
+function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff, onChoose, onOther }: JobProps) {
   const files = changedFiles(t, folder);
   const canUndo = latest && t.status === "done" && !!t.since && !!t.changes?.length && !t.undone;
   const tools = t.blocks.filter((b): b is Extract<Block, { type: "tool" }> => b.type === "tool");
   const texts = t.blocks.filter((b): b is Extract<Block, { type: "text" }> => b.type === "text");
   const running = t.status === "running";
+  const parsed = texts.map((b) => parseChoices(b.text));
+  const choiceBlocks = parsed.flatMap((p) => p.blocks);
+  const choicePending = running && parsed.some((p) => p.pending);
   const closeText = t.status === "done" ? ko.ledger.closeDoneText : t.status === "error" ? ko.ledger.closeFail : ko.ledger.closeStopped;
   const closeCls = t.status === "done" ? "stamp-done" : t.status === "error" ? "stamp-fail" : "stamp-warn";
   return (
@@ -96,13 +105,16 @@ function Job({ t, folder, latest, onUndo, filesOpen, onFiles }: JobProps) {
             <Avatar engine={t.engine ?? "claude"} size="sm" />
             <span>{ko.ledger.answerHeading(ko.clis.names[t.engine ?? "claude"])}</span>
           </p>
-          {texts.map((b, i) => (
+          {texts.map((b, i) => (parsed[i].body || (running && i === texts.length - 1)) && (
             <p key={`${b.messageId}-${i}`}>
-              {b.text}
+              {parsed[i].body}
               {running && i === texts.length - 1 && t.blocks[t.blocks.length - 1] === b && <span className="caret" aria-hidden />}
             </p>
           ))}
         </div>
+      )}
+      {(choiceBlocks.length > 0 || choicePending) && (
+        <Choices blocks={choiceBlocks} pending={choicePending} picked={picked} latest={latest} disabled={chooseOff || running} onSubmit={onChoose} onOther={onOther} />
       )}
       {running ? (
         <p className="job-wait stamp stamp-run" role="status">
@@ -172,6 +184,7 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
   const [text, setText] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [picks, setPicks] = useState<Record<string, Picked>>({});
   const input = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -181,6 +194,7 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
     if (turns.length === 0) {
       setSel(null);
       setOpen(null);
+      setPicks({});
     }
   }, [turns.length]);
 
@@ -255,6 +269,14 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
                       t={x}
                       folder={folder}
                       latest={i === turns.length - 1}
+                      picked={picks[x.id]}
+                      chooseOff={running || !!blocked}
+                      onChoose={(msg, p) => {
+                        if (running || blocked) return;
+                        setPicks((m) => ({ ...m, [x.id]: p }));
+                        onSend(msg);
+                      }}
+                      onOther={(q) => fill(`${q} → `)}
                       onUndo={onUndo}
                       filesOpen={open === x.id}
                       onFiles={() => {

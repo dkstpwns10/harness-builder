@@ -54,6 +54,9 @@ fn inspect_folder(dir: String) -> FolderInfo {
     }
 }
 
+/// 앱이 보내는 모든 턴에 붙이는 안내: 사용자에게 고르게 할 때 쓰는 선택 블록 형식 (화면이 버튼 카드로 그린다).
+pub const CHOICE_GUIDE: &str = "사용자가 직접 골라야 하는 갈림길일 때만, 답 맨 끝에 아래 형식의 블록을 쓴다. 고를 필요 없는 일에는 쓰지 않는다.\n```선택\n질문: 보고서 표는 어떤 순서로 정리할까요?\n- 거래처 이름순 (추천) | 찾기 쉬워요\n- 매출 많은 순 | 중요한 곳이 먼저 보여요\n```\n규칙: 펜스 언어는 선택, 첫 줄은 `질문:`(여러 개 고르게 하려면 `질문(여러 개):`), 선택지는 `- 라벨 | 설명` 2~4개(설명은 생략 가능). 추천은 하나에만 라벨 끝에 `(추천)`. 질문이 둘이면 블록을 둘 쓴다. 블록 밖 본문에서 같은 선택지를 되풀이하지 않는다. 블록 뒤에는 아무것도 쓰지 않는다.";
+
 /// Claude Code를 한 번 실행하고 출력 줄마다 sink로 화면 이벤트를 넘긴다. 멈춤 신호가 오면 프로세스를 끝낸다.
 pub async fn run_claude(
     claude: &Path,
@@ -64,7 +67,7 @@ pub async fn run_claude(
     sink: impl FnMut(UiEvent),
 ) {
     let mut cmd = Command::new(claude);
-    cmd.args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "acceptEdits"]);
+    cmd.args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "acceptEdits", "--append-system-prompt", CHOICE_GUIDE]);
     if let Some(s) = session.filter(|s| !s.is_empty()) {
         cmd.args(["--resume", s]);
     }
@@ -91,6 +94,7 @@ pub async fn run_codex(
         cmd.arg("resume");
     }
     cmd.args(["--json", "--skip-git-repo-check", "-c", "sandbox_mode=\"workspace-write\"", "-c", "approval_policy=\"never\""]);
+    cmd.arg("-c").arg(format!("developer_instructions={}", serde_json::to_string(CHOICE_GUIDE).unwrap_or_default())); // JSON 문자열은 TOML 문자열로도 유효
     if bypass_hook_trust {
         cmd.arg("--dangerously-bypass-hook-trust");
     }

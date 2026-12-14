@@ -432,7 +432,9 @@ mod tests {
     fn trust_matches_other_spellings() {
         assert!(super::same_folder(r"\\?\C:\Users\Me\w", "C:/Users/Me/w"));
         assert!(super::same_folder(r"C:\Users\Me\w", "c:/users/me/w"));
-        assert!(!super::same_folder("/home/a/W", "/home/a/w"));
+        if !cfg!(windows) {
+            assert!(!super::same_folder("/home/a/W", "/home/a/w"));
+        }
         assert_eq!(super::codex_header_folder(r#"[projects."C:\\Users\\x"]"#).as_deref(), Some(r"C:\Users\x"));
         assert_eq!(super::codex_header_folder(r"[projects.'C:\Users\x']").as_deref(), Some(r"C:\Users\x"));
     }

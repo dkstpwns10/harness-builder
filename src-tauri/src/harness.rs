@@ -142,27 +142,50 @@ pub struct Trust {
 }
 
 pub fn trust_state(dir: &Path) -> Trust {
-    let abs = std::fs::canonicalize(dir).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    let abs = std::fs::canonicalize(dir).map(|p| p.to_string_lossy().trim_start_matches(r"\\?\").to_string()).unwrap_or_default();
+    // 같은 폴더가 CLI마다 다른 글자로 적힌다(Windows: Claude Code는 `C:/Users/x`, 우리는 `C:\Users\x`). 글자를 맞춰 견준다.
     let claude = home()
         .and_then(|h| std::fs::read_to_string(h.join(".claude.json")).ok())
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .map(|v| v["projects"][&abs]["hasTrustDialogAccepted"] == true)
+        .and_then(|v| v["projects"].as_object().map(|m| m.iter().any(|(k, p)| same_folder(k, &abs) && p["hasTrustDialogAccepted"] == true)))
         .unwrap_or(false);
     let codex_dir = std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| home().map(|h| h.join(".codex")));
-    let header = format!("[projects.\"{}\"]", abs.replace('\\', "\\\\").replace('"', "\\\""));
     let codex = codex_dir
         .and_then(|d| std::fs::read_to_string(d.join("config.toml")).ok())
         .map(|t| {
             let mut in_sec = false;
             t.lines().any(|l| {
                 if l.trim().starts_with('[') {
-                    in_sec = l.trim() == header;
+                    in_sec = codex_header_folder(l).is_some_and(|f| same_folder(&f, &abs));
                 }
                 in_sec && l.replace(' ', "") == "trust_level=\"trusted\""
             })
         })
         .unwrap_or(false);
     Trust { claude, codex, gemini: gemini_trusted(&abs) }
+}
+
+/// 같은 폴더인지 글자로 견준다 (하네스 `trust`와 같은 규칙): `\\?\` 접두사를 떼고, Windows 경로는 빗금·대소문자를 무시한다.
+pub fn same_folder(a: &str, b: &str) -> bool {
+    fn norm(s: &str) -> String {
+        let s = s.trim_start_matches(r"\\?\");
+        if cfg!(windows) || s.contains('\\') || s.as_bytes().get(1) == Some(&b':') {
+            s.replace('\\', "/").trim_end_matches('/').to_lowercase()
+        } else {
+            s.trim_end_matches('/').to_string()
+        }
+    }
+    norm(a) == norm(b)
+}
+
+/// `[projects."C:\\x"]` 또는 `[projects.'C:\x']` 줄에서 폴더 값을 꺼낸다.
+pub fn codex_header_folder(line: &str) -> Option<String> {
+    let inner = line.trim().strip_prefix("[projects.")?.strip_suffix(']')?.trim();
+    if let Some(q) = inner.strip_prefix('\'').and_then(|x| x.strip_suffix('\'')) {
+        return Some(q.to_string());
+    }
+    let q = inner.strip_prefix('"')?.strip_suffix('"')?;
+    Some(q.replace("\\\\", "\u{0}").replace("\\\"", "\"").replace('\u{0}', "\\"))
 }
 
 /// Gemini 신뢰 목록(`$GEMINI_CLI_TRUSTED_FOLDERS_PATH` 또는 `~/.gemini/trustedFolders.json`, `{"경로": "TRUST_FOLDER"}`)에 이 폴더가 있는가.
@@ -405,6 +428,15 @@ pub fn rule_toggle(dir: &Path, name: &str, on: bool) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn trust_matches_other_spellings() {
+        assert!(super::same_folder(r"\\?\C:\Users\Me\w", "C:/Users/Me/w"));
+        assert!(super::same_folder(r"C:\Users\Me\w", "c:/users/me/w"));
+        assert!(!super::same_folder("/home/a/W", "/home/a/w"));
+        assert_eq!(super::codex_header_folder(r#"[projects."C:\\Users\\x"]"#).as_deref(), Some(r"C:\Users\x"));
+        assert_eq!(super::codex_header_folder(r"[projects.'C:\Users\x']").as_deref(), Some(r"C:\Users\x"));
+    }
+
     #[test]
     fn gemini_trust_list() {
         let v = serde_json::json!({"/w/a": "TRUST_FOLDER", "/w/b": "DO_NOT_TRUST", "/w/p/x": "TRUST_PARENT"});

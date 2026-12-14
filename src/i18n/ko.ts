@@ -190,6 +190,9 @@ export const ko = {
     ],
     doInstall: "설치하기",
     doTrust: "등록하기",
+    trusting: "등록하는 중…",
+    trusted: "✓ 등록했어요",
+    trustFailed: "등록하지 못했어요",
     doInterview: "인터뷰 시작",
     doFlows: "흐름 보러 가기",
     doSkills: "스킬 보러 가기",
@@ -226,7 +229,7 @@ export const ko = {
     installFailed: "설치하지 못했어요",
     trustTitle: "AI가 이 폴더의 하네스를 따르게 할까요?",
     trustBody:
-      "Claude Code와 Codex(그리고 Gemini CLI)는 ‘믿을 수 있는 폴더’로 등록된 곳에서만 하네스의 설정을 모두 따라요. 등록하면 내 컴퓨터의 설정 파일에 이 폴더 한 줄이 더해지고, 바꾸기 전 내용은 따로 보관돼요.",
+      "Claude Code와 Codex는 ‘믿을 수 있는 폴더’로 등록된 곳에서만 하네스의 설정을 모두 따라요. 등록하면 내 컴퓨터의 설정 파일에 이 폴더 한 줄이 더해지고, 바꾸기 전 내용은 따로 보관돼요.",
     trustFiles: "~/.claude.json · ~/.codex/config.toml",
     trustFilesGemini: "~/.claude.json · ~/.codex/config.toml · ~/.gemini/trustedFolders.json",
     trustYes: "등록하기",

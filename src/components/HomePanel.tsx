@@ -4,7 +4,7 @@ import type { HistoryEntry } from "../lib/history";
 import type { CliStatus, FlowList, HarnessStatus, InstalledSkill, RulesView } from "../lib/types";
 import { Avatar } from "./Avatar";
 import { buildTodo } from "./OrdersHome";
-import { InstallCard, TrustCard } from "./SetupCards";
+import { InstallCard } from "./SetupCards";
 import "../styles/home.css";
 
 export type HomeTab = "rules" | "flows" | "skills" | "try";
@@ -35,6 +35,20 @@ const PARTS = ["rules", "flows", "skills", "safety"] as const;
 
 export function HomePanel(p: Props) {
   const [open, setOpen] = useState(false);
+  const [trustBusy, setTrustBusy] = useState(false);
+  const [trustMsg, setTrustMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const trust = async () => {
+    setTrustBusy(true);
+    setTrustMsg(null);
+    try {
+      await p.onTrust();
+      setTrustMsg({ ok: true, text: H.trusted });
+    } catch (e) {
+      setTrustMsg({ ok: false, text: `${H.trustFailed} — ${String(e)}` });
+    } finally {
+      setTrustBusy(false);
+    }
+  };
   const { status, rules, flows } = p;
   if (!p.folder) {
     return (
@@ -61,7 +75,10 @@ export function HomePanel(p: Props) {
   const flowList = flows?.flows ?? [];
   const skillList = p.skills.filter((s) => s.present);
   const { claude, codex, gemini } = status.trust;
-  const trustOk = claude && codex && (!status.geminiInstalled || gemini);
+  // 이 PC에 설치된 AI만 등록을 기다린다 (Codex가 없으면 Claude Code만으로 다음 단계)
+  const need = (id: "claude" | "codex") => !p.clis || !!p.clis.find((x) => x.id === id)?.installed;
+  const anyAi = !p.clis || p.clis.some((x) => x.id !== "gemini" && x.installed);
+  const trustOk = anyAi && (!need("claude") || claude) && (!need("codex") || codex) && (!status.geminiInstalled || gemini);
   const done = [
     status.installed,
     status.installed && trustOk,
@@ -80,7 +97,7 @@ export function HomePanel(p: Props) {
   const action = (): { label: string; run: () => void; off?: boolean } | null => {
     switch (cur) {
       case 0: return { label: H.doInstall, run: () => setOpen((o) => !o) };
-      case 1: return { label: H.doTrust, run: () => setOpen((o) => !o) };
+      case 1: return { label: trustBusy ? H.trusting : H.doTrust, run: () => void trust(), off: trustBusy };
       case 2: return { label: H.doInterview, run: p.onInterview, off: blocked };
       case 3: return { label: H.doFlows, run: () => p.onGo("flows") };
       case 4: return { label: H.doSkills, run: () => p.onGo("skills") };
@@ -127,7 +144,7 @@ export function HomePanel(p: Props) {
               {cur === 2 && p.interviewBlocked && <p className="hx-meta">{p.interviewBlocked}</p>}
               <div className="home-actions">
                 {act && (
-                  <button type="button" className="btn btn-primary btn-lg" disabled={act.off} onClick={act.run} aria-expanded={cur < 2 ? open : undefined}>
+                  <button type="button" className="btn btn-primary btn-lg" disabled={act.off} onClick={act.run} aria-expanded={cur === 0 ? open : undefined}>
                     {act.label}
                   </button>
                 )}
@@ -136,7 +153,8 @@ export function HomePanel(p: Props) {
                 )}
               </div>
               {open && cur === 0 && <InstallCard status={status} onInstall={p.onInstall} />}
-              {open && cur === 1 && <TrustCard status={status} onTrust={p.onTrust} onLater={() => setOpen(false)} />}
+              {cur === 1 && <p className="hx-meta">{ko.harness.trustFiles}</p>}
+              {trustMsg && <p className={trustMsg.ok ? "stamp stamp-ok" : "hx-error"} role="status">{trustMsg.text}</p>}
             </>
           )}
         </div>
@@ -178,7 +196,7 @@ export function HomePanel(p: Props) {
                 <Avatar engine={id} />
                 <span className="home-ai-name">{ko.clis.names[id]}</span>
                 <span className={cls}>{text}</span>
-                {btn && <button type="button" className="btn btn-sm" onClick={() => { setOpen(true); if (cur !== 1) p.onTrust(); }}>{H.register}</button>}
+                {btn && <button type="button" className="btn btn-sm" onClick={() => void trust()} disabled={trustBusy}>{H.register}</button>}
               </li>
             );
           })}

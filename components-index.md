@@ -17,18 +17,19 @@ Read this instead of whole sources. Open a source only by line range: sed -n 'ST
 ## src/styles/skills.css (51 lines)
 - 스킬 탭 — 스킬 하나 = 독립 물건(주문표 칸), 상세는 펼침 (L1): .skills-panel .empty .skills-intro .skills-text .skills-sec .section-head .skills-actions .skill-actions .skill-list .skill-subhead .skill .skill-name .skill-line .link +16
 
-## src/styles/ui.css (226 lines)
-- 바탕 (L3): .num .muted .nowrap .sr-only .chrome
-- 버튼 (L26): .btn .btn-primary .btn-quiet .btn-danger .btn-sm .btn-lg .icon-btn .link
-- 입력 (L66): .field .field-label .field-help .field-error .input .textarea .select
-- 체크·라디오·스위치 (L85): .check .radio .sub .switch
-- 주문표 세계의 상태 표시: 글자 + 테두리. 색만으로 구분하지 않는다 (L117): .stamp .stamp-done .stamp-run .stamp-fail .stamp-ok .stamp-warn .stamp-idle
-- 연결 표시등 (연결된 AI) (L133): .lamp .off .warn
-- 탭 (위 띠) (L139): .tabs .tab
-- 목록 줄 (L148): .row .grow .ellipsis
-- 구역 머리 (L160): .section-head .aside
-- 주문표 (이 앱의 대표 부품) (L165): .ticket .no .when .ask
-- 알림 (토스트) (L181): .toasts .toast .toast-error
-- 대화상자 (L195): .overlay .dialog .actions
-- 작은 펼침 메뉴 (L205): .menu
-- 빈 상태·불러오는 중·오류 (L211): .empty .skeleton .notice .notice-error .notice-warn .notice-info .notice-ok
+## src/styles/ui.css (243 lines)
+- 바탕 (L4): .num .muted .subtle .nowrap .sr-only .chrome .page-title
+- 버튼 (L30): .btn .btn-primary .btn-quiet .btn-danger .btn-pill .btn-sm .btn-lg .icon-btn
+- 글자 버튼 (더 보기, 펼쳐 보기) (L65): .link
+- 칩 (L74): .chips .chip .on
+- 입력 (L86): .field .field-label .field-help .field-error .input .textarea .select
+- 체크·라디오·스위치 (L104): .check .radio .sub .switch
+- 상태는 작은 글씨 한 가지로: 기호 + 낱말. 상자·기울임 없음 (L136): .stamp .stamp-done .stamp-ok .stamp-run .stamp-fail .stamp-warn .stamp-idle
+- 연결 표시등 (L150): .lamp .off .warn
+- 탭 (알약) (L156): .tabs .tab
+- 목록 줄 (L167): .row .grow .ellipsis
+- 구역 머리 (굵은 줄 없음) (L180): .section-head .aside
+- 맡긴 일 칸 (예전 주문표) (L185): .ticket .no .when .ask
+- 알림 (토스트) (L200): .toasts .toast .toast-error
+- 대화상자·메뉴 (L214): .overlay .dialog .actions .menu
+- 빈 상태·불러오는 중·안내 (L228): .empty .skeleton .notice .notice-error .notice-warn .notice-info .notice-ok

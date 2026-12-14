@@ -26,22 +26,20 @@ AI 도구에 익숙하지 않은 지인들이 노트북에서 자기 폴더(원�
 | 문구 말투 | 해요체, 버튼은 동사/명사형 짧게 (기존 문구 유지) |
 
 ## Direction
-Chosen: **A안 주문표 레일** — 맡긴 일 하나가 주문표 한 장. 위 레일에 주문표가 걸리고, 고른 주문표의 상세(AI가 한 일 · 답 · 바뀐 파일 · 되돌리기)가 아래에 펼쳐진다. 끝나면 빨간 "완료" 도장.
-Rejected: B안 준비표 칠판 (어두운 바탕이 기본이라 문서 작업 중 눈이 바뀜, 세로 목록은 맡긴 일이 쌓일수록 지난 일이 묻힘); C안 식당 메뉴판 (명조 제목이 무겁고 나무색이 도구 화면에서 산만). Screenshots: `.design/directions/`. 이전 장부 디자인 기록: `.design/DESIGN-ledger-v1.md`.
+Chosen (2026-12-15 2차): **"우리 어디 가"(데이트스팟 v3) 디자인 언어를 데스크톱 도구로 옮김** — 사용자가 "죄다 구림"으로 1차(A안 주문표 레일 포함 주방 시안 3개)를 기각하고 데이트스팟 v3가 마음에 든다고 지목. 기준 화면: `~/workspace/datespot/.design/v3-shots/`, 기준 문서: `~/workspace/datespot/web3/DESIGN.md`.
+특징: 흰 바탕 + 따뜻한 회색, 강조는 잉크(검정) 채움 하나, 알약 탭·칩, 굵은 줄·테두리 상자 없음, 모서리 8/12/16, Pretendard, 넉넉한 여백, 상태는 작은 글씨(기호+낱말).
+Rejected: 1차 주방 시안 3개 — 비유를 겉모양으로만 입혀 완성도가 낮음(회색 위 회색, 테두리 상자 남발, 약한 글자 위계). 기록: `.design/directions/`.
 
 ## Tokens (values in `src/styles/tokens.css`)
-- Neutrals: cool steel (hue 240, C ≤ 0.012). bg = 스테인리스 작업대, surface = 주문표 종이(살짝 따뜻한 흰색), rail-bg/rail = 레일 벽·막대.
-- Top bar: `--color-bar`/`-hover`/`--color-on-bar` — 두 테마 모두 어두운 띠(주방 머리 선반). 다크에서 잉크 강조가 밝아져도 띠는 밝아지지 않게 따로 둠.
-- Accent strategy: **ink-only**. accent = 잉크(라이트 거의 검정 / 다크 거의 흰색) — 주 버튼·선택·켜짐에만. focus = 파랑(유일한 파랑, 키보드 초점 전용).
-- stamp = 빨강: 완료 도장 전용 표시. danger도 같은 빨강이지만 "못 끝냄"은 꽉 찬 도장, "완료"는 테두리 도장 + 글자로 구분.
-- Status: success(점검 통과·연결됨), warning(주의·신뢰 필요), info(안내), danger(실패·삭제).
-- Radius: sm 3 (버튼·입력·주문표 아래 모서리), md 6 (메뉴·토스트), lg 10 (대화상자). 둥근 알약 없음(스위치만).
-- Shadow: 1 = 걸린 주문표, 2 = 메뉴·토스트, 3 = 대화상자. 다크는 그림자 없이 테두리 한 줄.
-- Themes: system default, `[data-theme]` 로 앱에서 고정 가능. 둘 다 `color.mjs check` 통과.
+- Neutral: 흰 바탕 + 따뜻한 회색(hue 75–85, C ≤ 0.009). surface = 채운 칸·보조 버튼·입력, surface-2 = 누름, raised = 메뉴·대화상자.
+- Accent: **ink-only** — 주 버튼·선택 탭·선택 칩·토스트 = 잉크(라이트 검정 / 다크 거의 흰색). focus도 잉크. 다른 채도 없음.
+- Status(작은 글씨로만): success(완료·통과·연결) · warning · danger(실패·위험) · info. 옛 이름 stamp/rail/bar는 호환용 별칭.
+- Radius sm 8 · md 12(버튼·입력·칸) · lg 16(대화상자·큰 칸) · full(탭·칩). 그림자는 뜨는 것만(1 선택된 칸·스위치 손잡이, 2 메뉴·토스트, 3 대화상자), 다크는 hairline.
+- Themes: system default, `html[data-theme]`로 앱에서 고정. 둘 다 `color.mjs check` 통과.
 
 ## Type
-IBM Plex Sans KR(본문·제목, 400/600/700) + IBM Plex Sans Condensed(주문 번호·시각·개수 숫자) — 같은 집안이라 한글·라틴 굵기와 높이가 맞고, 좁은 숫자가 주문표 번호 느낌. 글꼴은 `@fontsource`로 앱에 포함(오프라인).
-Scale: xs 12 메타 · sm 13 라벨·목록 · md 15 본문 · lg 18 구역 제목·맡긴 일 문장 · xl 22 빈 화면 제목 · 2xl 28 주문 번호. Leading: 본문 1.6(다크 1.65), 읽는 답 1.7, 제목 1.3, 숫자 1.15. 숫자는 `.num`(tabular).
+Pretendard Variable 하나(앱에 포함). 숫자는 body 전체 tabular. 굵기 400/500/600.
+Scale: xs 12 · sm 13 메타 · md 15 본문 · lg 17 구역 제목 · xl 20 대화상자 제목 · 2xl 24 화면 제목 · 3xl 28. Leading 1.45/1.45/1.5/1.4/1.35/1.3/1.25, 읽는 답 1.7. Tracking lg −0.015em, xl·2xl −0.02em.
 
 ## Korean rules in effect
 - keep-all + overflow-wrap(ui.css 바탕), 제목 balance, 본문 pretty. 버튼·탭 nowrap.
@@ -49,10 +47,9 @@ Scale: xs 12 메타 · sm 13 라벨·목록 · md 15 본문 · lg 18 구역 제�
 - 해요체. 버튼은 동사형 짧게("되돌리기", "주문표 걸기"). 오류 = 무엇이 + 어떻게. B-20 단어 금지.
 
 ## Layout
-- 창 = 위 띠(`--bar-h`: 앱 이름 · 탭 맡긴 일/하네스/스킬 · 연결 표시등 · 폴더) + 탭 내용. 창 자체는 스크롤하지 않고 내용 칸만 스크롤.
-- 맡긴 일 탭: 레일 칸(주문표 가로 줄, 넘치면 가로 스크롤, 최근이 오른쪽) / 아래 상세(읽는 폭 `--read-max`) + 오른쪽 칸(`--side-w`: 바뀐 파일 + 맡길 일 입력).
-- 하네스·스킬 탭: 한 단 읽는 폭, 구역은 `section-head`(굵은 아래선)로 나눔. 카드 상자는 독립 물건(주문표, 흐름 단계 칸, 스킬 하나)에만 (B-04).
-- 창 최소 860: 오른쪽 칸은 1000 미만에서 상세 아래로 내려감.
+- 창 = 위 띠(`--bar-h` 60, 흰 바탕 + hairline: 워드마크 · 알약 탭 · 연결된 AI(점+이름, 메뉴) · 폴더 알약 버튼(메뉴: 경로·하네스 상태·바꾸기) · 테마 아이콘 버튼) + 탭 내용. 창은 스크롤하지 않고 내용 칸만.
+- 맡긴 일 탭: 대화형 한 단(`--read-max`): 요청 → AI가 한 일(작은 줄) → 답 → 마감 줄(✓ 끝났어요 · 파일 n개 · 초, 최근 답만 되돌리기). 일 사이는 여백 + hairline, 상자 없음. 아래 고정 입력(칩으로 AI 고르기 + 둥근 입력 + 잉크 보내기). 오른쪽 칸(`--side-w`): 이번 대화에서 바뀐 파일, 1100 미만에선 숨기고 마감 줄에서 펼침.
+- 하네스·스킬 탭: 화면 제목(2xl) + 구역(`section-head`, 줄 없음, 사이 space-8). 채운 칸은 독립 물건(흐름 단계, 스킬 하나, 안내)에만 (B-04).
 
 ## Components (`src/styles/ui.css`, 클래스)
 | Component | Class | Variants / states |
@@ -62,12 +59,13 @@ Scale: xs 12 메타 · sm 13 라벨·목록 · md 15 본문 · lg 18 구역 제�
 | Link | `.link` | 문장 안 행동 |
 | Field | `.field` `.field-label` `.input` `.textarea` `.select` `.field-help` `.field-error` | focus, `aria-invalid`, readonly, disabled |
 | Choice | `.radio` `.check` `.switch` (+`.sub`) | on off disabled |
-| Stamp | `.stamp` | `-done` `-run` `-fail` `-ok` `-warn` `-idle` — 상태는 항상 글자로 |
+| Status text | `.stamp` | `-done` `-run` `-fail` `-ok` `-warn` `-idle` — 작은 글씨, 기호+낱말, 상자 없음 |
+| Chip | `.chips` > `.chip` | `.on`/`[aria-pressed]` 잉크 채움 |
 | Lamp | `.lamp` | `.off` `.warn` — 연결된 AI |
 | Tabs | `.tabs` `.tab[aria-selected]` | 위 띠 위에서 |
 | Row | `.row` (`button.row`) | `[aria-selected]` `.is-disabled`, `.grow` `.ellipsis` |
 | Section head | `.section-head` (+`.aside`) | |
-| Ticket | `.ticket` (`.no` `.when` `.ask` + `.stamp`) | `[aria-current]` 선택 |
+| Request cell | `.ticket` (`.no` `.when` `.ask` + `.stamp`) | 채운 칸, `[aria-current]` 흰 바탕+잉크 테두리 |
 | Toast | `.toasts` > `.toast` | `-error` (+ `.link` 행동) |
 | Dialog / menu | `.overlay` > `.dialog` (`.actions`), `.menu` | |
 | States | `.empty` `.skeleton` `.notice` | notice `-error` `-warn` `-info` `-ok` |
@@ -95,5 +93,6 @@ Scale: xs 12 메타 · sm 13 라벨·목록 · md 15 본문 · lg 18 구역 제�
 | Date | Decision | Why | Replaces |
 |---|---|---|---|
 | 2026-12-15 | A안 주문표 레일, ink-only 강조, IBM Plex KR+Condensed | 사용자 선택, 맡긴 일=주문표가 "누가 무엇을 맡겼고 끝났나"를 바로 보여 줌 | 금전출납부(장부) 세계, Pretendard |
+| 2026-12-15 | 1차(주방 주문표) 기각 → 데이트스팟 v3 언어로 전환, Pretendard | 사용자: "죄다 구림", 데이트스팟이 마음에 듦 | A안 토큰·IBM Plex |
 | 2026-12-15 | 모든 탭 내용 왼쪽 정렬(같은 여백), 위 띠 전용 토큰 | 자체 점검: 탭마다 시작선이 달랐고 다크에서 띠가 밝게 튐 | — |
 | 2026-12-15 | verify 폭 860/1180/1600 | 데스크톱 창 전용(최소 860), 터치 없음 | 기본 400/768/1366 |

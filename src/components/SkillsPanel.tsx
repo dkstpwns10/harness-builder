@@ -223,7 +223,7 @@ function InstalledRow({ it, folder, engine, onChanged }: { it: InstalledSkill; f
         >
           {busy ? s.checking : s.checkUpdate}
         </button>
-        {upd && !open && <button className="btn btn-primary" onClick={() => setOpen(true)}>{s.hasUpdate} — {s.recheck}</button>}
+        {upd && !open && <button className="btn" onClick={() => setOpen(true)}>{s.hasUpdate} — {s.recheck}</button>}
       </div>
       {msg && <p className={msg.ok ? "notice notice-ok" : "notice notice-error"}>{msg.text}</p>}
       {open && upd && (
@@ -314,7 +314,10 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
 
   return (
     <div className="skills-panel">
+      <header className="skills-head">
+        <h1 className="page-title">{ko.tabs.skills}</h1>
       <p className="skills-intro">{s.intro}</p>
+      </header>
 
       <section className="skills-sec" aria-labelledby="sk-find">
         <div className="section-head"><h2 id="sk-find">{s.findTitle}</h2></div>
@@ -362,8 +365,9 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
         )}
       </section>
 
+      <section className="skills-sec" aria-labelledby="sk-src">
       <div className="section-head">
-        <h2>{s.sourcesTitle}</h2>
+        <h2 id="sk-src">{s.sourcesTitle}</h2>
         <span className="aside"><button className="link" onClick={() => load(true)}>{s.refresh}</button></span>
       </div>
       {listing === null && (
@@ -416,6 +420,7 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
           )}
         </section>
       ))}
+      </section>
 
       <section className="skills-sec" aria-labelledby="sk-add">
         <div className="section-head"><h2 id="sk-add">{s.addTitle}</h2></div>
@@ -428,7 +433,7 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
           }}
         >
           <input className="input" value={spec} onChange={(e) => setSpec(e.target.value)} placeholder={s.addPlaceholder} aria-label={s.addTitle} disabled={addBusy} spellCheck={false} />
-          <button className="btn btn-primary" type="submit" disabled={!spec.trim() || addBusy}>{addBusy ? s.adding : s.addButton}</button>
+          <button className="btn" type="submit" disabled={!spec.trim() || addBusy}>{addBusy ? s.adding : s.addButton}</button>
         </form>
         {addErr && <p className="notice notice-error" role="alert">{addErr}</p>}
       </section>

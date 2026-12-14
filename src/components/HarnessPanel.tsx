@@ -110,7 +110,7 @@ function MyRuleCard({ r, onRead, onSave, onToggle }: { r: RuleItem; onRead: Prop
               <p>{m.confirmOff}</p>
               <div className="hx-actions">
                 <button className="btn btn-primary" disabled={busy} onClick={() => run(() => onToggle(r.file, false), null)}>{m.confirmOffYes}</button>
-                <button className="btn" disabled={busy} onClick={() => setConfirmOff(false)}>{m.confirmOffNo}</button>
+                <button className="btn btn-quiet" disabled={busy} onClick={() => setConfirmOff(false)}>{m.confirmOffNo}</button>
               </div>
             </div>
           ) : draft !== null ? (
@@ -118,13 +118,13 @@ function MyRuleCard({ r, onRead, onSave, onToggle }: { r: RuleItem; onRead: Prop
               <button className="btn btn-primary" disabled={busy} onClick={() => run(async () => { await onSave(r.file, draft); setBody(draft.trim()); setDraft(null); }, m.saved)}>
                 {busy ? m.saving : m.save}
               </button>
-              <button className="btn" disabled={busy} onClick={() => setDraft(null)}>{m.cancel}</button>
+              <button className="btn btn-quiet" disabled={busy} onClick={() => setDraft(null)}>{m.cancel}</button>
             </div>
           ) : (
             body !== null && (
               <div className="hx-actions">
-                <button className="btn" onClick={() => { setMsg(null); setDraft(body); }}>{m.edit}</button>
-                <button className="btn" onClick={() => { setMsg(null); setConfirmOff(true); }}>{m.turnOff}</button>
+                <button className="btn btn-quiet" onClick={() => { setMsg(null); setDraft(body); }}>{m.edit}</button>
+                <button className="btn btn-quiet" onClick={() => { setMsg(null); setConfirmOff(true); }}>{m.turnOff}</button>
               </div>
             )
           )}
@@ -167,7 +167,7 @@ function FlowSection({ flows, blocked, onSend, onCheck }: { flows: FlowList | nu
           {blocked && <p className="hx-meta">{blocked}</p>}
           <div className="hx-actions">
             <button className="btn btn-primary" onClick={() => onSend(f.sendMake)} disabled={lock}>{f.make}</button>
-            <button className="btn" onClick={() => onSend(f.sendTidy)} disabled={lock}>{f.tidy}</button>
+            <button className="btn btn-quiet" onClick={() => onSend(f.sendTidy)} disabled={lock}>{f.tidy}</button>
           </div>
         </>
       )}
@@ -188,9 +188,9 @@ function FlowSection({ flows, blocked, onSend, onCheck }: { flows: FlowList | nu
           </ol>
           {blocked && <p className="hx-meta">{blocked}</p>}
           <div className="hx-actions">
-            <button className="btn" onClick={() => onSend(f.sendResume(fl.title))} disabled={lock}>{f.resume}</button>
-            <button className="btn" onClick={() => onSend(f.sendFresh(fl.title))} disabled={lock}>{f.fresh}</button>
-            <button className="btn" onClick={runCheck} disabled={checking}>{checking ? f.checking : f.check}</button>
+            <button className="btn btn-primary" onClick={() => onSend(f.sendResume(fl.title))} disabled={lock}>{f.resume}</button>
+            <button className="btn btn-quiet" onClick={() => onSend(f.sendFresh(fl.title))} disabled={lock}>{f.fresh}</button>
+            <button className="btn btn-quiet" onClick={runCheck} disabled={checking}>{checking ? f.checking : f.check}</button>
           </div>
         </div>
       ))}
@@ -215,8 +215,8 @@ function FlowSection({ flows, blocked, onSend, onCheck }: { flows: FlowList | nu
       )}
       {list.length > 0 && (
         <div className="hx-actions">
-          <button className="btn" onClick={() => onSend(f.sendMake)} disabled={lock}>{f.makeMore}</button>
-          <button className="btn" onClick={() => onSend(f.sendTidy)} disabled={lock}>{f.tidy}</button>
+          <button className="btn btn-quiet" onClick={() => onSend(f.sendMake)} disabled={lock}>{f.makeMore}</button>
+          <button className="btn btn-quiet" onClick={() => onSend(f.sendTidy)} disabled={lock}>{f.tidy}</button>
         </div>
       )}
     </section>
@@ -248,6 +248,7 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
   if (!status.installed) {
     return (
       <div className="hx">
+        <h1 className="page-title">{ko.tabs.harness}</h1>
         <section className="hx-sec">
           <div className="section-head"><h2>{h.installTitle}</h2></div>
           <p className="hx-body">{h.installBody}</p>
@@ -286,6 +287,7 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
 
   return (
     <div className="hx">
+      <h1 className="page-title">{ko.tabs.harness}</h1>
       {missing && !laterTrust ? (
         <section className="notice notice-warn hx-notice" aria-labelledby="trust-h">
           <div className="grow hx-stack">
@@ -297,7 +299,7 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
             <button className="btn btn-primary" onClick={() => act("trust", onTrust)} disabled={busy !== null}>
               {h.trustYes}
             </button>
-            <button className="btn" onClick={() => setLaterTrust(true)} disabled={busy !== null}>
+            <button className="btn btn-quiet" onClick={() => setLaterTrust(true)} disabled={busy !== null}>
               {h.trustLater}
             </button>
           </div>
@@ -322,15 +324,15 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
 
       <FlowSection flows={flows} blocked={interviewBlocked} onSend={onFlowSend} onCheck={onFlowCheck} />
 
+      <section className="hx-rules" aria-labelledby="rules-h">
       <div className="section-head">
-        <h2>{h.rulesTitle}</h2>
+        <h2 id="rules-h">{h.rulesTitle}</h2>
         {rules && <span className="aside">{h.packs(rules.packs)}</span>}
       </div>
       {(mine.length > 0 || offRules.length > 0) && (
         <section className="hx-level" aria-labelledby="lv-mine">
           <header className="hx-level-head">
-            <span className="stamp stamp-idle" aria-hidden>나</span>
-            <h3 id="lv-mine">{iv.mineTitle}</h3>
+                        <h3 id="lv-mine">{iv.mineTitle}</h3>
             <p className="hx-meta">{iv.mineNote}</p>
           </header>
           {mine.length > 0 && (
@@ -363,8 +365,7 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
         items.length === 0 ? null : (
           <section key={lv} className="hx-level" aria-labelledby={`lv-${lv}`}>
             <header className="hx-level-head">
-              <span className="stamp stamp-idle" aria-hidden>{lv}</span>
-              <h3 id={`lv-${lv}`}>{h.levels[lv].title}</h3>
+                            <h3 id={`lv-${lv}`}>{h.levels[lv].title}</h3>
               <p className="hx-meta">{h.levels[lv].note}</p>
             </header>
             <ul className="hx-list">
@@ -379,6 +380,7 @@ export function HarnessPanel({ status, rules, onInstall, onTrust, interviewBlock
           </section>
         ),
       )}
+      </section>
     </div>
   );
 }
@@ -389,7 +391,7 @@ function OffButton({ onClick }: { onClick: () => Promise<void> }) {
   return (
     <span className="hx-on">
       <button
-        className="btn btn-sm"
+        className="btn btn-quiet btn-sm"
         disabled={busy}
         onClick={async () => {
           setBusy(true);

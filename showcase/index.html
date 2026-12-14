@@ -4,9 +4,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>하네스 빌더 부품 시연</title>
 <script type="module">
-import "@fontsource/ibm-plex-sans-kr/400.css"; import "@fontsource/ibm-plex-sans-kr/600.css"; import "@fontsource/ibm-plex-sans-kr/700.css";
-import "@fontsource/ibm-plex-sans-condensed/600.css"; import "@fontsource/ibm-plex-sans-condensed/700.css";
-import "../src/styles/tokens.css"; import "../src/styles/ui.css";
+
+
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; import "../src/styles/tokens.css"; import "../src/styles/ui.css";
 </script>
 <style>
   /* showcase chrome — tokens only */
@@ -103,7 +103,7 @@ import "../src/styles/tokens.css"; import "../src/styles/ui.css";
     <button class="row" aria-selected="true"><span class="grow ellipsis">원고/아주아주긴폴더이름/제12화-최종-진짜최종-수정본-2026-12-15.md</span><span class="stamp">새로 만듦</span></button>
     <div class="row is-disabled"><span class="grow">비밀 파일 읽기·수정 금지</span><span class="muted">꺼짐</span></div>
   </div>
-  <div class="sc-block"><h4>위 띠 탭</h4><div style="background:var(--color-accent);color:var(--color-on-accent);padding:var(--space-2)"><div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="true">맡긴 일</button><button class="tab" role="tab">하네스</button><button class="tab" role="tab">스킬</button></div></div></div>
+  <div class="sc-block"><h4>위 띠 탭</h4><div style="padding:var(--space-2)"><div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="true">맡긴 일</button><button class="tab" role="tab">하네스</button><button class="tab" role="tab">스킬</button></div></div></div>
   <div class="sc-block"><h4>알림</h4><div class="sc-grid">
     <div class="sc-state"><div class="toast" style="animation:none"><span class="grow">되돌렸어요 · 파일 1개를 이 답 전으로</span></div><small>성공</small></div>
     <div class="sc-state"><div class="toast toast-error" style="animation:none"><span class="grow">되돌리지 못했어요</span><button class="link">다시 하기</button></div><small>오류 + 행동</small></div>

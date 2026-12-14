@@ -18,21 +18,16 @@ function changedFiles(t: Turn, folder: string | null): { path: string; kind?: "m
   return [...s].map((path) => ({ path }));
 }
 
-function Stamp({ t }: { t: Turn }) {
-  if (t.status === "running") return <span className="stamp stamp-run">{ko.ledger.stampRun}</span>;
-  if (t.status === "done") return <span className="stamp stamp-done">{ko.ledger.stampDone}</span>;
-  if (t.status === "error") return <span className="stamp stamp-fail">{ko.ledger.stampFail}</span>;
-  return <span className="stamp stamp-warn">{ko.ledger.stampStopped}</span>;
-}
+type Kind = "modified" | "created" | "deleted";
 
 function Step({ b, folder }: { b: Extract<Block, { type: "tool" }>; folder: string | null }) {
   const label = ko.tools[b.name] ?? b.name;
   const what = b.path ? rel(b.path, folder) : b.summary;
   return (
-    <li className={`row step step-${b.state}`}>
+    <li className={`step step-${b.state}`}>
       <span className="step-label">{label}</span>
-      <span className="step-what grow">{what}</span>
-      {b.state === "running" && <span className="stamp stamp-run">{ko.ledger.working}</span>}
+      <span className="step-what">{what}</span>
+      {b.state === "running" && <span className="step-dot" aria-label={ko.ledger.working} />}
       {b.state === "error" && (
         <span className="step-fail">
           {ko.ledger.toolFailed}
@@ -43,71 +38,97 @@ function Step({ b, folder }: { b: Extract<Block, { type: "tool" }>; folder: stri
   );
 }
 
-function Detail({ t, no, folder, latest, onUndo }: { t: Turn; no: number; folder: string | null; latest: boolean; onUndo: (id: string) => void }) {
+function FileList({ files }: { files: { path: string; kind?: Kind }[] }) {
+  return (
+    <ul className="file-list">
+      {files.map((f) => {
+        const i = Math.max(f.path.lastIndexOf("/"), f.path.lastIndexOf("\\"));
+        const name = f.path.slice(i + 1);
+        const dir = i >= 0 ? f.path.slice(0, i) : "";
+        return (
+          <li key={f.path} className="file">
+            <span className="file-name">{name}</span>
+            {f.kind && <span className="file-kind">{ko.undo[f.kind]}</span>}
+            {dir && <span className="file-path">{dir}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+interface JobProps {
+  t: Turn;
+  folder: string | null;
+  latest: boolean;
+  onUndo: (id: string) => void;
+  filesOpen: boolean;
+  onFiles: () => void;
+}
+
+function Job({ t, folder, latest, onUndo, filesOpen, onFiles }: JobProps) {
   const files = changedFiles(t, folder);
   const canUndo = latest && t.status === "done" && !!t.since && !!t.changes?.length && !t.undone;
   const tools = t.blocks.filter((b): b is Extract<Block, { type: "tool" }> => b.type === "tool");
   const texts = t.blocks.filter((b): b is Extract<Block, { type: "text" }> => b.type === "text");
-  const engineName = ko.clis.names[t.engine ?? "claude"];
+  const running = t.status === "running";
+  const closeText = t.status === "done" ? ko.ledger.closeDone : t.status === "error" ? ko.ledger.closeFail : ko.ledger.closeStopped;
+  const closeCls = t.status === "done" ? "stamp-done" : t.status === "error" ? "stamp-fail" : "stamp-warn";
   return (
-    <article className="detail" aria-label={ko.ledger.orderNo(no)}>
-      <header className="detail-head">
-        <span className="no num">{no}</span>
-        <span className="when num">{time(t.startedAt)}</span>
-        <Stamp t={t} />
+    <article className="job" data-status={t.status}>
+      <header className="job-head">
+        <h2 className="job-ask">{t.prompt}</h2>
+        <span className="job-when num">{time(t.startedAt)}</span>
       </header>
-      <section aria-label={ko.ledger.me}>
-        <h2 className="detail-ask">{t.prompt}</h2>
-      </section>
       {tools.length > 0 && (
-        <section>
-          <div className="section-head">
-            <h3>{ko.ledger.stepsHeading}</h3>
-          </div>
-          <ul className="steps">
-            {tools.map((b) => (
-              <Step key={b.id} b={b} folder={folder} />
-            ))}
-          </ul>
-        </section>
+        <ul className="steps" aria-label={ko.ledger.stepsHeading}>
+          {tools.map((b) => (
+            <Step key={b.id} b={b} folder={folder} />
+          ))}
+        </ul>
       )}
       {texts.length > 0 && (
-        <section>
-          <div className="section-head">
-            <h3>{ko.ledger.answerHeading(engineName)}</h3>
-          </div>
-          <div className="answer">
-            {texts.map((b, i) => (
-              <p key={`${b.messageId}-${i}`}>
-                {b.text}
-                {t.status === "running" && i === texts.length - 1 && t.blocks[t.blocks.length - 1] === b && <span className="caret" aria-hidden />}
-              </p>
-            ))}
-          </div>
-        </section>
+        <div className="answer">
+          {texts.map((b, i) => (
+            <p key={`${b.messageId}-${i}`}>
+              {b.text}
+              {running && i === texts.length - 1 && t.blocks[t.blocks.length - 1] === b && <span className="caret" aria-hidden />}
+            </p>
+          ))}
+        </div>
       )}
-      {t.status === "running" ? (
-        tools.length === 0 && texts.length === 0 && (
-          <p className="muted" role="status">
-            {ko.ledger.working}…
-          </p>
-        )
+      {running ? (
+        <p className="job-wait stamp stamp-run" role="status">
+          {ko.ledger.working}…
+        </p>
       ) : (
-        <footer className="closing">
-          {t.status === "error" && <p className="notice notice-error">{t.error ? `${ko.ledger.failed} ${t.error}` : ko.ledger.failed}</p>}
+        <footer className="job-close">
+          {t.status === "error" && t.error && <p className="notice notice-error">{`${ko.ledger.failed} ${t.error}`}</p>}
           {t.status === "stopped" && <p className="notice notice-warn">{ko.ledger.stopped}</p>}
           {t.rulesNote && <p className={`notice ${t.rulesNote.ok ? "notice-ok" : "notice-error"}`}>{t.rulesNote.text}</p>}
-          <div className="closing-line">
-            <span className="closing-facts">
-              <span>{ko.ledger.changedFiles(files.length)}</span>
-              {t.durationMs != null && <span className="num">{ko.ledger.took(Math.max(1, Math.round(t.durationMs / 1000)))}</span>}
-            </span>
+          <div className="close-line">
+            <p className="close-facts">
+              <span className={`stamp ${closeCls}`}>{closeText}</span>
+              {files.length > 0 ? (
+                <button type="button" className="link close-files" aria-expanded={filesOpen} onClick={onFiles}>
+                  {ko.ledger.changedFiles(files.length)}
+                </button>
+              ) : (
+                <span>{ko.ledger.changedFiles(0)}</span>
+              )}
+              {t.durationMs != null && <span className="num">{ko.ledger.tookShort(Math.max(1, Math.round(t.durationMs / 1000)))}</span>}
+            </p>
             {canUndo && (
               <button type="button" className="btn btn-sm" onClick={() => onUndo(t.id)}>
-                {ko.undo.button}
+                {ko.undo.latest}
               </button>
             )}
           </div>
+          {filesOpen && files.length > 0 && (
+            <div className="inline-files">
+              <FileList files={files} />
+            </div>
+          )}
           {t.undone && <p className="undone" role="status">{t.undone}</p>}
         </footer>
       )}
@@ -133,24 +154,29 @@ interface Props {
 export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop, onNewPage, engine, engineNote, onEngine, clis }: Props) {
   const [text, setText] = useState("");
   const [sel, setSel] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const railRef = useRef<HTMLOListElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
   const prevCount = useRef(turns.length);
 
-  // 새 일이 걸리면 그 주문표로, 대화가 비면 선택을 푼다
   useEffect(() => {
-    if (turns.length > prevCount.current) setSel(turns[turns.length - 1].id);
-    if (turns.length === 0) setSel(null);
-    prevCount.current = turns.length;
-  }, [turns]);
+    if (turns.length === 0) {
+      setSel(null);
+      setOpen(null);
+    }
+  }, [turns.length]);
 
-  const idx = Math.max(0, turns.findIndex((t) => t.id === sel));
-  const cur = sel && turns.some((t) => t.id === sel) ? idx : turns.length - 1;
-  const t = turns[cur];
-
+  // 새 답이 오면 아래로. 위로 올려 읽는 중이면 따라가지 않는다(새 일이 걸릴 때만 내려감)
   useLayoutEffect(() => {
-    railRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [cur, turns.length]);
+    const el = scroller.current;
+    const grew = turns.length > prevCount.current;
+    prevCount.current = turns.length;
+    if (el && (grew || stick.current)) {
+      el.scrollTop = el.scrollHeight;
+      stick.current = true;
+    }
+  }, [turns]);
 
   useEffect(() => {
     const el = input.current;
@@ -174,135 +200,122 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
     }
   };
 
-  const files = t ? changedFiles(t, folder) : [];
+  const sideTurn = turns.find((x) => x.id === sel) ?? [...turns].reverse().find((x) => changedFiles(x, folder).length > 0) ?? turns[turns.length - 1];
+  const sideFiles = sideTurn ? changedFiles(sideTurn, folder) : [];
+  const fill = (x: string) => {
+    setText(x);
+    input.current?.focus();
+  };
 
   return (
     <div className="orders">
-      <section className="railzone" aria-label={ko.ledger.railLabel}>
-        <div className="railbar" aria-hidden />
-        <div className="rail">
-          <button type="button" className="newt" onClick={onNewPage} disabled={running || turns.length === 0}>
-            {ko.ledger.newPage}
-          </button>
-          <ol className="tickets" ref={railRef}>
-            {turns.map((x, i) => (
-              <li key={x.id}>
-                <button type="button" className="ticket" aria-current={i === cur} onClick={() => setSel(x.id)} aria-label={`${ko.ledger.orderNo(i + 1)} ${time(x.startedAt)}`}>
-                  <span className="no num">{i + 1}</span>
-                  <span className="when num">{time(x.startedAt)}</span>
-                  <span className="ask">{x.prompt}</span>
-                  <Stamp t={x} />
-                </button>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      <div className="work">
-        <div className="work-main">
-          {t ? (
-            <Detail t={t} no={cur + 1} folder={folder} latest={cur === turns.length - 1} onUndo={onUndo} />
-          ) : (
-            <div className="empty">
-              <h2>{ko.ledger.emptyTitle}</h2>
-              <p>{ko.ledger.emptyBody}</p>
-              <ul className="examples">
-                {ko.ledger.examples.map((x) => (
-                  <li key={x}>
-                    <button
-                      type="button"
-                      className="row example"
-                      onClick={() => {
-                        setText(x);
-                        input.current?.focus();
-                      }}
-                    >
-                      <span className="grow">{x}</span>
-                      <span className="link nowrap">{ko.ledger.tryExample}</span>
+      <div className="talk">
+        <div
+          className="talk-scroll"
+          ref={scroller}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          }}
+        >
+          <div className="talk-col">
+            {turns.length === 0 ? (
+              <div className="start">
+                <h2 className="page-title">{ko.ledger.emptyTitle}</h2>
+                <p className="muted">{ko.ledger.emptyBody}</p>
+                <div className="chips examples" role="group" aria-label={ko.ledger.examplesLabel}>
+                  {ko.ledger.examples.map((x) => (
+                    <button key={x} type="button" className="chip" onClick={() => fill(x)}>
+                      {x}
                     </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <ol className="jobs" aria-label={ko.ledger.jobsLabel}>
+                {turns.map((x, i) => (
+                  <li key={x.id}>
+                    <Job
+                      t={x}
+                      folder={folder}
+                      latest={i === turns.length - 1}
+                      onUndo={onUndo}
+                      filesOpen={open === x.id}
+                      onFiles={() => {
+                        setSel(x.id);
+                        setOpen(open === x.id ? null : x.id);
+                      }}
+                    />
                   </li>
                 ))}
-              </ul>
-            </div>
-          )}
+              </ol>
+            )}
+          </div>
         </div>
 
-        <aside className="side" aria-label={ko.composer.label}>
-          {t && (
-            <section className="side-files">
-              <div className="section-head">
-                <h3>{ko.ledger.sideFiles}</h3>
-              </div>
-              {files.length === 0 ? (
-                <p className="muted side-none">{ko.ledger.noChanges}</p>
-              ) : (
-                <ul className="file-list">
-                  {files.map((f) => (
-                    <li key={f.path} className="file">
-                      {f.kind && <span className="file-kind">{ko.undo[f.kind]}</span>}
-                      <span className="file-path">{f.path}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-          <form
-            className="compose"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit();
-            }}
-          >
-            <fieldset className="engine" disabled={clis === null}>
-              <legend className="field-label">{ko.clis.engineHeading}</legend>
-              <div className="engine-opts">
+        <form
+          className="compose"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          <div className="compose-col">
+            <div className="engine-line" role="group" aria-label={ko.clis.engineHeading}>
+              <span className="engine-label">{ko.clis.engineHeading}</span>
+              <div className="chips">
                 {(["claude", "codex"] as const).map((id) => {
                   const c = clis?.find((x) => x.id === id);
                   const usable = !!c?.installed && c.login !== "no";
                   return (
-                    <label key={id} className="radio">
-                      <input type="radio" name="engine" value={id} checked={engine === id} disabled={!usable} onChange={() => onEngine(id)} />
-                      <span>
+                    <span key={id} className="engine-opt">
+                      <button type="button" className="chip" aria-pressed={engine === id} disabled={clis === null || !usable} onClick={() => onEngine(id)}>
                         {ko.clis.names[id]}
-                        {!usable && clis && <span className="sub">{ko.clis.engineUnavailable}</span>}
-                      </span>
-                    </label>
+                      </button>
+                      {!usable && clis && <span className="engine-why">{ko.clis.engineWhy}</span>}
+                    </span>
                   );
                 })}
               </div>
-              {engineNote && <p className="field-help" role="status">{engineNote}</p>}
-            </fieldset>
+            </div>
+            {engineNote && <p className="field-help" role="status">{engineNote}</p>}
             {blocked && <p className="notice notice-warn">{blocked}</p>}
-            <textarea
-              ref={input}
-              className="textarea"
-              value={text}
-              rows={3}
-              placeholder={ko.composer.placeholder}
-              aria-label={ko.composer.label}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={onKey}
-              disabled={!!blocked}
-            />
-            <div className="compose-actions">
-              <p className="field-help">{ko.composer.hint}</p>
+            <div className="compose-box">
+              <textarea
+                ref={input}
+                className="compose-input"
+                value={text}
+                rows={1}
+                placeholder={ko.composer.placeholder}
+                aria-label={ko.composer.label}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={onKey}
+                disabled={!!blocked}
+              />
               {running ? (
-                <button type="button" className="btn btn-danger" onClick={onStop}>
-                  <IconStop width={16} height={16} />
-                  {ko.composer.stop}
+                <button type="button" className="btn btn-primary compose-go" onClick={onStop} aria-label={ko.composer.stop}>
+                  <IconStop width={18} height={18} />
                 </button>
               ) : (
-                <button type="submit" className="btn btn-primary" disabled={!text.trim() || !!blocked}>
-                  {ko.composer.send}
-                  <IconSend width={16} height={16} />
+                <button type="submit" className="btn btn-primary compose-go" disabled={!text.trim() || !!blocked} aria-label={ko.composer.sendLabel}>
+                  <IconSend width={18} height={18} />
                 </button>
               )}
             </div>
-          </form>
-        </aside>
+            <p className="field-help compose-hint">{ko.composer.hint}</p>
+          </div>
+        </form>
       </div>
+
+      <aside className="side" aria-label={ko.ledger.filesTitle}>
+        <button type="button" className="btn btn-quiet btn-sm side-new" onClick={onNewPage} disabled={running || turns.length === 0}>
+          {ko.ledger.newPage}
+        </button>
+        <section className="side-files">
+          <h3 className="side-title">{ko.ledger.filesTitle}</h3>
+          {sideFiles.length === 0 ? <p className="muted side-none">{ko.ledger.filesNone}</p> : <FileList files={sideFiles} />}
+        </section>
+      </aside>
     </div>
   );
 }

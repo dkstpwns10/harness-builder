@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ko } from "../i18n/ko";
 import type { CliStatus, FolderInfo } from "../lib/types";
 import { loadTheme, saveTheme, type Theme } from "../lib/theme";
-import { IconFolder, IconRefresh } from "./Icons";
+import { IconChevron, IconFolder, IconMonitor, IconMoon, IconRefresh, IconSun } from "./Icons";
 
 export type Tab = "ledger" | "harness" | "skills";
 
@@ -20,7 +20,7 @@ function statusText(c: CliStatus | undefined, loading: boolean): string {
 }
 
 /** 바깥을 누르거나 Esc 를 누르면 닫히는 작은 메뉴 */
-function Popover({ label, trigger, children, align = "left" }: { label: string; trigger: ReactNode; children: (close: () => void) => ReactNode; align?: "left" | "right" }) {
+function Popover({ label, trigger, children, align = "right", className = "bar-btn" }: { label: string; trigger: ReactNode; children: (close: () => void) => ReactNode; align?: "left" | "right"; className?: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -40,10 +40,10 @@ function Popover({ label, trigger, children, align = "left" }: { label: string; 
   }, [open]);
   return (
     <div className="pop" ref={box}>
-      <button type="button" className="bar-btn" aria-haspopup="true" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className={className} aria-haspopup="true" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)}>
         {trigger}
       </button>
-      {open && <div className={`menu pop-menu pop-${align}`}>{children(() => setOpen(false))}</div>}
+      {open && <div className={`menu pop-menu pop-${align}`} role="group" aria-label={label}>{children(() => setOpen(false))}</div>}
     </div>
   );
 }
@@ -55,9 +55,7 @@ function CliLamp({ id, c, loading, onRecheck }: { id: "claude" | "codex"; c?: Cl
     <Popover
       label={ko.clis.menuLabel(name)}
       trigger={
-        <span className={`lamp ${lampOf(c, loading)}`}>
-          {name}
-        </span>
+        <span className={`lamp ${lampOf(c, loading)}`}>{name}</span>
       }
     >
       {() => (
@@ -81,7 +79,7 @@ const THEMES: Theme[] = ["system", "light", "dark"];
 function ThemePicker() {
   const [theme, setTheme] = useState<Theme>(loadTheme);
   return (
-    <Popover label={ko.theme.label} align="right" trigger={<span>{ko.theme.current(ko.theme[theme])}</span>}>
+    <Popover label={ko.theme.current(ko.theme[theme])} className="icon-btn" trigger={theme === "dark" ? <IconMoon /> : theme === "light" ? <IconSun /> : <IconMonitor />}>
       {(close) => (
         <div className="pop-body" role="radiogroup" aria-label={ko.theme.label}>
           {THEMES.map((t) => (
@@ -134,19 +132,27 @@ export function TopBar({ tab, onTab, clis, onRecheck, folder, folderInfo, onPick
           <CliLamp key={id} id={id} c={clis?.find((x) => x.id === id)} loading={clis === null} onRecheck={onRecheck} />
         ))}
       </div>
-      <button type="button" className="bar-btn folder-btn" onClick={onPickFolder} aria-label={folder ? ko.folder.button(name) : ko.folder.pickLong} title={folder ?? undefined}>
-        <IconFolder width={16} height={16} />
-        {folder ? (
-          <span className="folder-text">
-            <span className="folder-name">{name}</span>
-            <span className="folder-state">
-              {missing ? ko.folder.stateMissing : folderInfo ? (folderInfo.harness ? ko.folder.harness(folderInfo.harnessVersion) : ko.folder.noHarnessShort) : ko.clis.checking}
-            </span>
-          </span>
-        ) : (
+      {folder ? (
+        <Popover label={ko.folder.button(name)} className="btn btn-pill folder-btn" trigger={<><IconFolder width={16} height={16} /><span className="folder-name">{name}</span><IconChevron width={16} height={16} /></>}>
+          {(close) => (
+            <div className="pop-body">
+              <p className="pop-title">{ko.folder.heading}</p>
+              <p className="pop-path num">{folder}</p>
+              <p className={missing ? "stamp stamp-fail" : folderInfo?.harness ? "stamp stamp-done" : "stamp stamp-idle"}>
+                {missing ? ko.folder.stateMissing : folderInfo ? (folderInfo.harness ? ko.folder.harness(folderInfo.harnessVersion) : ko.folder.noHarnessShort) : ko.clis.checking}
+              </p>
+              <button type="button" className="btn btn-sm" onClick={() => { close(); onPickFolder(); }}>
+                {ko.folder.change}
+              </button>
+            </div>
+          )}
+        </Popover>
+      ) : (
+        <button type="button" className="btn btn-pill btn-primary folder-btn" onClick={onPickFolder} aria-label={ko.folder.pickLong}>
+          <IconFolder width={16} height={16} />
           <span className="folder-name">{ko.folder.pick}</span>
-        )}
-      </button>
+        </button>
+      )}
       <ThemePicker />
     </header>
   );

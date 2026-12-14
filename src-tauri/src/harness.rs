@@ -248,7 +248,7 @@ fn title_of(body: &str) -> (String, String) {
     (b.lines().next().unwrap_or("").chars().take(60).collect(), String::new())
 }
 
-/// 경로 패턴을 쉬운 말로: `원고/**` → "원고 폴더 안 파일", `**/*.kt` → ".kt 파일", 그 밖은 그대로.
+/// 경로 패턴을 쉬운 말로: `보고서/**` → "보고서 폴더 안 파일", `**/*.kt` → ".kt 파일", 그 밖은 그대로.
 fn paths_text(raw: &str) -> String {
     let parts: Vec<String> = raw
         .trim_matches(['[', ']'])
@@ -461,23 +461,23 @@ mod tests {
     fn write_keeps_frontmatter() {
         let d = tmp("fm");
         let f = d.join(".harness/project/rules/names.md");
-        std::fs::write(&f, "---\nkind: rule\nload: paths\npaths: [\"원고/**\"]\n---\n# 이름\n\n- 옛 내용\n").unwrap();
+        std::fs::write(&f, "---\nkind: rule\nload: paths\npaths: [\"보고서/**\"]\n---\n# 이름\n\n- 옛 내용\n").unwrap();
         assert_eq!(rule_read(&d, "names.md").unwrap().body, "# 이름\n\n- 옛 내용");
         rule_write(&d, "names.md", "# 이름\n\n- 새 내용").unwrap();
         let t = std::fs::read_to_string(&f).unwrap();
-        assert_eq!(t, "---\nkind: rule\nload: paths\npaths: [\"원고/**\"]\n---\n# 이름\n\n- 새 내용\n");
+        assert_eq!(t, "---\nkind: rule\nload: paths\npaths: [\"보고서/**\"]\n---\n# 이름\n\n- 새 내용\n");
         // 설정 부분이 없는 파일은 본문만
         std::fs::write(d.join(".harness/project/rules/plain.md"), "옛\n").unwrap();
         rule_write(&d, "plain.md", "새").unwrap();
         assert_eq!(std::fs::read_to_string(d.join(".harness/project/rules/plain.md")).unwrap(), "새\n");
         // Windows 줄 끝(CRLF)으로 만든 규칙도 설정 부분을 지키고 경로 규칙으로 읽힌다
         let w = d.join(".harness/project/rules/win.md");
-        std::fs::write(&w, "---\r\nkind: rule\r\nload: paths\r\npaths: [\"원고/**\"]\r\n---\r\n# 윈도\r\n- 옛\r\n").unwrap();
+        std::fs::write(&w, "---\r\nkind: rule\r\nload: paths\r\npaths: [\"보고서/**\"]\r\n---\r\n# 윈도\r\n- 옛\r\n").unwrap();
         rule_write(&d, "win.md", "# 윈도\n- 새").unwrap();
         let t = std::fs::read_to_string(&w).unwrap();
-        assert!(t.starts_with("---\r\nkind: rule\r\nload: paths\r\npaths: [\"원고/**\"]\r\n---\r\n"), "{t:?}");
+        assert!(t.starts_with("---\r\nkind: rule\r\nload: paths\r\npaths: [\"보고서/**\"]\r\n---\r\n"), "{t:?}");
         assert!(t.contains("- 새"));
-        assert!(rules(&d).items.iter().any(|r| r.title == "윈도" && r.detail.contains("원고 폴더")), "CRLF 규칙이 경로 규칙으로 읽힘");
+        assert!(rules(&d).items.iter().any(|r| r.title == "윈도" && r.detail.contains("보고서 폴더")), "CRLF 규칙이 경로 규칙으로 읽힘");
     }
 
     #[test]
@@ -496,15 +496,15 @@ mod tests {
 
     #[test]
     fn paths_in_plain_words() {
-        assert_eq!(super::paths_text("[\"원고/**\"]"), "원고 폴더 안 파일");
+        assert_eq!(super::paths_text("[\"보고서/**\"]"), "보고서 폴더 안 파일");
         assert_eq!(super::paths_text("[\"**/*.kt\", \"build.gradle.kts\"]"), ".kt 파일, build.gradle.kts");
     }
 
     #[test]
     fn title_from_bold_or_heading() {
         assert_eq!(title_of("**되돌리기**: 원본을 보관한다.").0, "되돌리기");
-        let (t, d) = title_of("# 기존 회차는 허락 없이 고치지 않는다\n\n- 작가가 허락하기 전에는 수정하지 않는다.\n- 둘째");
-        assert_eq!(t, "기존 회차는 허락 없이 고치지 않는다");
-        assert_eq!(d, "작가가 허락하기 전에는 수정하지 않는다.");
+        let (t, d) = title_of("# 보낸 보고서는 허락 없이 고치지 않는다\n\n- 이미 보낸 파일은 고치기 전에 먼저 묻는다.\n- 둘째");
+        assert_eq!(t, "보낸 보고서는 허락 없이 고치지 않는다");
+        assert_eq!(d, "이미 보낸 파일은 고치기 전에 먼저 묻는다.");
     }
 }

@@ -334,8 +334,8 @@ mod tests {
 
     #[test]
     fn summaries() {
-        let (t, p) = tool_summary("Edit", &serde_json::json!({"file_path": "/w/원고/1화.md", "old_string": "a"}));
-        assert_eq!((t.as_str(), p.as_deref()), ("/w/원고/1화.md", Some("/w/원고/1화.md")));
+        let (t, p) = tool_summary("Edit", &serde_json::json!({"file_path": "/w/보고서/주간보고.md", "old_string": "a"}));
+        assert_eq!((t.as_str(), p.as_deref()), ("/w/보고서/주간보고.md", Some("/w/보고서/주간보고.md")));
         let (t, _) = tool_summary("Bash", &serde_json::json!({"command": "ls -la\nmore"}));
         assert_eq!(t, "ls -la");
     }

@@ -1,3 +1,4 @@
+import { Avatar } from "./Avatar";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ko } from "../i18n/ko";
 import type { CliStatus, FolderInfo } from "../lib/types";
@@ -55,7 +56,10 @@ function CliLamp({ id, c, loading, onRecheck }: { id: "claude" | "codex"; c?: Cl
     <Popover
       label={ko.clis.menuLabel(name)}
       trigger={
-        <span className={`lamp ${lampOf(c, loading)}`}>{name}</span>
+        <span className={`ai-lamp ${lampOf(c, loading)}`}>
+          <Avatar engine={id} size="sm" />
+          {name}
+        </span>
       }
     >
       {() => (

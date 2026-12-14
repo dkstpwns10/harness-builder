@@ -143,7 +143,7 @@ function stageState(s: FlowStage): { key: string; mark: string } {
   return { key: "empty", mark: "○" };
 }
 
-/** 반복 업무 흐름: 단계 사슬과 상태, 이어서·새 회차·점검 */
+/** 반복 업무 흐름: 단계 사슬과 상태, 이어서·새로 시작·점검 */
 function FlowSection({ flows, blocked, onSend, onCheck }: { flows: FlowList | null; blocked: string | null; onSend: (t: string) => void; onCheck: () => Promise<FlowCheck> }) {
   const f = ko.flow;
   const [result, setResult] = useState<FlowCheck | null>(null);

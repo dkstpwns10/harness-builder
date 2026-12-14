@@ -4,6 +4,7 @@ import { Orders } from "./components/Orders";
 import { SkillsPanel } from "./components/SkillsPanel";
 import { TopBar } from "./components/TopBar";
 import { ko } from "./i18n/ko";
+import { entryOf, loadHistory, seedHistory, upsertHistory, type HistoryEntry } from "./lib/history";
 import {
   detectClis,
   flowCheck,
@@ -64,6 +65,8 @@ export default function App() {
     const t = new URLSearchParams(window.location.search).get("tab");
     return t === "harness" || t === "skills" ? t : "ledger";
   });
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const saved = useRef(new Map<string, string>());
   const [hStatus, setHStatus] = useState<HarnessStatus | null>(null);
   const [hRules, setHRules] = useState<RulesView | null>(null);
   const [hFlows, setHFlows] = useState<FlowList | null>(null);
@@ -216,6 +219,26 @@ export default function App() {
             : ko.composer.needClaude
         : null;
 
+  // 폴더를 열면 그 폴더의 끝낸 일 기록을 읽는다
+  useEffect(() => {
+    seedHistory(folder);
+    setHistory(loadHistory(folder));
+    saved.current.clear();
+  }, [folder]);
+
+  // 턴이 끝나면(그리고 바뀐 파일이 채워지면) 기록에 저장한다
+  useEffect(() => {
+    if (!folder) return;
+    for (const t of turns) {
+      const e = entryOf(t, folder);
+      if (!e) continue;
+      const sig = `${e.status}|${e.files.length}|${e.answer.length}|${e.seconds}`;
+      if (saved.current.get(e.id) === sig) continue;
+      saved.current.set(e.id, sig);
+      setHistory(upsertHistory(folder, e));
+    }
+  }, [turns, folder]);
+
   const send = async (prompt: string, useEngine: Engine = engine) => {
     if (!folder) return;
     const id = crypto.randomUUID();
@@ -237,6 +260,11 @@ export default function App() {
       <main className="tab-body" aria-label={ko.tabs[tab]}>
         {tab === "ledger" ? (
           <Orders
+            history={history}
+            flows={hFlows}
+            hStatus={hStatus}
+            hRules={hRules}
+            onGoHarness={() => setTab("harness")}
             engine={engine}
             engineNote={engineNote}
             onEngine={(e) => {

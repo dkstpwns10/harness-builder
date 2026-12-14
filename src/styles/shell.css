@@ -13,6 +13,10 @@
 .topbar .tabs { flex: none; }
 .topbar .tab { min-height: var(--control-h-md); }
 
+.ai-lamp { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.ai-lamp.off { color: var(--color-text-subtle); }
+.ai-lamp.off .ai-av { opacity: 0.45; filter: grayscale(1); }
+.ai-lamp.warn::after { content: "!"; color: var(--color-warning); font-weight: var(--weight-bold); }
 .lamps { display: flex; gap: var(--space-1); }
 .bar-btn {
   display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-h-md); padding: 0 var(--space-3);

@@ -34,6 +34,13 @@
   --color-on-danger: oklch(100% 0 0);
   --color-info: oklch(48.7% 0.182 262);
   --color-info-subtle: oklch(95.1% 0.020 264);
+  /* 함께 일하는 AI: Claude Code = ai1 흙빛 주황, Codex = ai2 청록. 칠(fill) · 글자(ink) · 옅은 바탕(tint) */
+  --color-ai1: oklch(62% 0.150 45);
+  --color-ai1-ink: oklch(50% 0.140 42);
+  --color-ai1-tint: oklch(95.5% 0.025 50);
+  --color-ai2: oklch(58% 0.110 180);
+  --color-ai2-ink: oklch(46% 0.090 185);
+  --color-ai2-tint: oklch(95.5% 0.022 185);
   --shadow-1: 0 1px 4px oklch(0% 0 0 / 0.10);
   --shadow-2: 0 4px 16px oklch(0% 0 0 / 0.14);
   --shadow-3: 0 12px 32px oklch(0% 0 0 / 0.18);
@@ -74,6 +81,12 @@
     --color-on-danger: oklch(15% 0.010 25);
     --color-info: oklch(77% 0.110 262);
     --color-info-subtle: oklch(29% 0.050 263);
+    --color-ai1: oklch(70% 0.130 45);
+    --color-ai1-ink: oklch(80% 0.100 48);
+    --color-ai1-tint: oklch(30% 0.050 45);
+    --color-ai2: oklch(70% 0.100 180);
+    --color-ai2-ink: oklch(80% 0.080 185);
+    --color-ai2-tint: oklch(29% 0.045 185);
     --shadow-1: 0 0 0 1px oklch(100% 0 0 / 0.08);
     --shadow-2: 0 0 0 1px oklch(100% 0 0 / 0.10);
     --shadow-3: 0 0 0 1px oklch(100% 0 0 / 0.12);
@@ -113,6 +126,12 @@
   --color-on-danger: oklch(15% 0.010 25);
   --color-info: oklch(77% 0.110 262);
   --color-info-subtle: oklch(29% 0.050 263);
+  --color-ai1: oklch(70% 0.130 45);
+  --color-ai1-ink: oklch(80% 0.100 48);
+  --color-ai1-tint: oklch(30% 0.050 45);
+  --color-ai2: oklch(70% 0.100 180);
+  --color-ai2-ink: oklch(80% 0.080 185);
+  --color-ai2-tint: oklch(29% 0.045 185);
   --shadow-1: 0 0 0 1px oklch(100% 0 0 / 0.08);
   --shadow-2: 0 0 0 1px oklch(100% 0 0 / 0.10);
   --shadow-3: 0 0 0 1px oklch(100% 0 0 / 0.12);

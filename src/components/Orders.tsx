@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { EDIT_TOOLS, ko } from "../i18n/ko";
-import type { Block, CliStatus, Engine, Turn } from "../lib/types";
+import type { HistoryEntry } from "../lib/history";
+import type { Block, CliStatus, Engine, FlowList, HarnessStatus, RulesView, Turn } from "../lib/types";
+import { Avatar } from "./Avatar";
+import { Home, RecentSide, buildTodo } from "./OrdersHome";
 import { IconSend, IconStop } from "./Icons";
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit", hour12: true });
@@ -72,7 +75,7 @@ function Job({ t, folder, latest, onUndo, filesOpen, onFiles }: JobProps) {
   const tools = t.blocks.filter((b): b is Extract<Block, { type: "tool" }> => b.type === "tool");
   const texts = t.blocks.filter((b): b is Extract<Block, { type: "text" }> => b.type === "text");
   const running = t.status === "running";
-  const closeText = t.status === "done" ? ko.ledger.closeDone : t.status === "error" ? ko.ledger.closeFail : ko.ledger.closeStopped;
+  const closeText = t.status === "done" ? ko.ledger.closeDoneText : t.status === "error" ? ko.ledger.closeFail : ko.ledger.closeStopped;
   const closeCls = t.status === "done" ? "stamp-done" : t.status === "error" ? "stamp-fail" : "stamp-warn";
   return (
     <article className="job" data-status={t.status}>
@@ -89,6 +92,10 @@ function Job({ t, folder, latest, onUndo, filesOpen, onFiles }: JobProps) {
       )}
       {texts.length > 0 && (
         <div className="answer">
+          <p className="answer-head">
+            <Avatar engine={t.engine ?? "claude"} size="sm" />
+            <span>{ko.ledger.answerHeading(ko.clis.names[t.engine ?? "claude"])}</span>
+          </p>
           {texts.map((b, i) => (
             <p key={`${b.messageId}-${i}`}>
               {b.text}
@@ -108,7 +115,14 @@ function Job({ t, folder, latest, onUndo, filesOpen, onFiles }: JobProps) {
           {t.rulesNote && <p className={`notice ${t.rulesNote.ok ? "notice-ok" : "notice-error"}`}>{t.rulesNote.text}</p>}
           <div className="close-line">
             <p className="close-facts">
-              <span className={`stamp ${closeCls}`}>{closeText}</span>
+              {t.status === "done" ? (
+                <span className="close-ok" data-ai={t.engine ?? "claude"}>
+                  <span className="tick" aria-hidden>✓</span>
+                  {ko.ledger.closeDoneText}
+                </span>
+              ) : (
+                <span className={`stamp ${closeCls}`}>{closeText}</span>
+              )}
               {files.length > 0 ? (
                 <button type="button" className="link close-files" aria-expanded={filesOpen} onClick={onFiles}>
                   {ko.ledger.changedFiles(files.length)}
@@ -149,9 +163,14 @@ interface Props {
   engineNote: string | null;
   onEngine: (e: Engine) => void;
   clis: CliStatus[] | null;
+  history: HistoryEntry[];
+  flows: FlowList | null;
+  hStatus: HarnessStatus | null;
+  hRules: RulesView | null;
+  onGoHarness: () => void;
 }
 
-export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop, onNewPage, engine, engineNote, onEngine, clis }: Props) {
+export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop, onNewPage, engine, engineNote, onEngine, clis, history, flows, hStatus, hRules, onGoHarness }: Props) {
   const [text, setText] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -207,8 +226,9 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
     input.current?.focus();
   };
 
+  const todo = buildTodo(history, flows, hStatus, hRules);
   return (
-    <div className="orders">
+    <div className={turns.length === 0 ? "orders is-home" : "orders"}>
       <div className="talk">
         <div
           className="talk-scroll"
@@ -220,17 +240,15 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
         >
           <div className="talk-col">
             {turns.length === 0 ? (
-              <div className="start">
-                <h2 className="page-title">{ko.ledger.emptyTitle}</h2>
-                <p className="muted">{ko.ledger.emptyBody}</p>
-                <div className="chips examples" role="group" aria-label={ko.ledger.examplesLabel}>
-                  {ko.ledger.examples.map((x) => (
-                    <button key={x} type="button" className="chip" onClick={() => fill(x)}>
-                      {x}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <Home
+                folder={folder}
+                history={history}
+                todo={todo}
+                running={running}
+                onFill={fill}
+                onSend={onSend}
+                onGoHarness={onGoHarness}
+              />
             ) : (
               <ol className="jobs" aria-label={ko.ledger.jobsLabel}>
                 {turns.map((x, i) => (
@@ -269,7 +287,8 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
                   const usable = !!c?.installed && c.login !== "no";
                   return (
                     <span key={id} className="engine-opt">
-                      <button type="button" className="chip" aria-pressed={engine === id} disabled={clis === null || !usable} onClick={() => onEngine(id)}>
+                      <button type="button" className="engine-chip" data-ai={id} aria-pressed={engine === id} disabled={clis === null || !usable} onClick={() => onEngine(id)}>
+                        <Avatar engine={id} size="sm" />
                         {ko.clis.names[id]}
                       </button>
                       {!usable && clis && <span className="engine-why">{ko.clis.engineWhy}</span>}
@@ -307,15 +326,20 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
         </form>
       </div>
 
+      {turns.length > 0 && (
       <aside className="side" aria-label={ko.ledger.filesTitle}>
         <button type="button" className="btn btn-quiet btn-sm side-new" onClick={onNewPage} disabled={running || turns.length === 0}>
           {ko.ledger.newPage}
         </button>
-        <section className="side-files">
-          <h3 className="side-title">{ko.ledger.filesTitle}</h3>
-          {sideFiles.length === 0 ? <p className="muted side-none">{ko.ledger.filesNone}</p> : <FileList files={sideFiles} />}
-        </section>
+        {turns.length > 0 && (
+          <section className="side-files">
+            <h3 className="side-title">{ko.ledger.filesTitle}</h3>
+            {sideFiles.length === 0 ? <p className="muted side-none">{ko.ledger.filesNone}</p> : <FileList files={sideFiles} />}
+          </section>
+        )}
+        <RecentSide history={history} todo={todo} folder={folder} running={running} onSend={onSend} onFill={fill} onGoHarness={onGoHarness} />
       </aside>
+      )}
     </div>
   );
 }

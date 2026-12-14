@@ -110,8 +110,8 @@ const mock = {
     return "HARNESS TRUST: 등록했습니다.";
   },
   ruleFiles: {
-    "names.md": { body: "# 등장인물 이름은 설정집을 따른다\n\n- **강민준**, **서하린**처럼 설정집에 적힌 이름만 쓴다.\n- 새 인물이 필요하면 먼저 물어본다.", off: false, when: "원고 폴더 안 파일을 다룰 때" },
-    "old-episodes.md": { body: "# 기존 회차는 허락 없이 고치지 않는다\n\n- 작가가 허락하기 전에는 수정하지 않는다.", off: true, when: "항상 읽혀요" },
+    "names.md": { body: "# 거래처 이름은 거래처 목록을 따른다\n\n- **한빛상사**, **누리물산**처럼 거래처목록.xlsx에 적힌 이름만 쓴다.\n- 목록에 없는 곳이 나오면 먼저 물어본다.", off: false, when: "보고서 폴더 안 파일을 다룰 때" },
+    "old-reports.md": { body: "# 보낸 보고서는 허락 없이 고치지 않는다\n\n- 이미 보낸 파일은 고치기 전에 먼저 묻는다.", off: true, when: "항상 읽혀요" },
   } as Record<string, { body: string; off: boolean; when: string }>,
   async ruleRead(name: string): Promise<RuleDetail> {
     const f = this.ruleFiles[name];
@@ -182,14 +182,14 @@ const mock = {
   },
   async changes(): Promise<Change[]> {
     if (this.interviewTurn) return [{ path: ".harness/project/rules/names.md", change: "created" }];
-    return [{ path: "원고/1화.md", change: "modified" }];
+    return [{ path: "보고서/주간보고.md", change: "modified" }];
   },
   async undo() {
     await wait(300);
     return "UNDO: 1개 파일을 되돌렸습니다.";
   },
   async pick() {
-    return "/Users/me/문서/웹소설-염동력";
+    return "/Users/me/문서/업무";
   },
   emit(turnId: string, event: UiEvent, at: number) {
     this.timers.push(window.setTimeout(() => this.listeners.forEach((l) => l({ turnId, event })), at));
@@ -201,14 +201,14 @@ const mock = {
     if (engine === "codex") return this.sendCodex(turnId);
     if (engine === "gemini") return this.sendGemini(turnId);
     this.emit(turnId, { kind: "session", sessionId: "mock-session", model: "mock" }, 300);
-    const first = "1화 원고를 먼저 읽어 볼게요.";
+    const first = "주간보고 초안을 먼저 읽어 볼게요.";
     [...first].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: m1, text: ch }, 600 + i * 28));
-    this.emit(turnId, { kind: "toolUse", id: "t1", name: "Read", summary: "원고/1화.md", path: "/Users/me/문서/웹소설-염동력/원고/1화.md" }, 1500);
-    this.emit(turnId, { kind: "toolResult", id: "t1", isError: false, summary: "# 1화" }, 1900);
-    this.emit(turnId, { kind: "toolUse", id: "t2", name: "Edit", summary: "원고/1화.md", path: "/Users/me/문서/웹소설-염동력/원고/1화.md" }, 2300);
+    this.emit(turnId, { kind: "toolUse", id: "t1", name: "Read", summary: "보고서/주간보고.md", path: "/Users/me/문서/업무/보고서/주간보고.md" }, 1500);
+    this.emit(turnId, { kind: "toolResult", id: "t1", isError: false, summary: "# 주간보고" }, 1900);
+    this.emit(turnId, { kind: "toolUse", id: "t2", name: "Edit", summary: "보고서/주간보고.md", path: "/Users/me/문서/업무/보고서/주간보고.md" }, 2300);
     this.emit(turnId, { kind: "toolResult", id: "t2", isError: false, summary: "수정됨" }, 2800);
     const second =
-      "맞춤법 일곱 군데를 고쳤어요. '됬다'를 '됐다'로, '왠지'의 띄어쓰기를 바로잡는 식이에요. 문장 순서나 표현은 건드리지 않았어요.\n\n인물 이름 '강민준'이 3장에서 '강민중'으로 한 번 다르게 적혀 있었는데, 이건 오타인지 의도인지 몰라서 그대로 두었어요.";
+      "맞춤법 일곱 군데를 고쳤어요. '됬다'를 '됐다'로, '할수있다'를 '할 수 있다'로 바로잡는 식이에요. 문장 순서나 표현은 건드리지 않았어요.\n\n거래처 이름 '한빛상사'가 표에서 '한빛산사'로 한 번 다르게 적혀 있었는데, 오타 같지만 원본 자료를 확인하지 못해서 그대로 두었어요.";
     [...second].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: m2, text: ch }, 3000 + i * 18));
     const end = 3000 + second.length * 18 + 300;
     this.emit(turnId, { kind: "done", isError: false, result: second, durationMs: end, sessionId: "mock-session" }, end);
@@ -217,8 +217,8 @@ const mock = {
   /** Codex는 글자가 흘러 들어오지 않고 한 문단씩 완성되어 온다 (실제 출력 모양) */
   async sendCodex(turnId: string): Promise<number> {
     this.emit(turnId, { kind: "session", sessionId: "mock-codex-thread", model: "codex" }, 300);
-    this.emit(turnId, { kind: "textBlock", messageId: "item_0", text: "1화 원고를 읽고 맞춤법을 고칠게요." }, 800);
-    this.emit(turnId, { kind: "toolUse", id: "c1", name: "Edit", summary: "/Users/me/문서/웹소설-염동력/원고/1화.md", path: "/Users/me/문서/웹소설-염동력/원고/1화.md" }, 1300);
+    this.emit(turnId, { kind: "textBlock", messageId: "item_0", text: "주간보고 초안을 읽고 맞춤법을 고칠게요." }, 800);
+    this.emit(turnId, { kind: "toolUse", id: "c1", name: "Edit", summary: "/Users/me/문서/업무/보고서/주간보고.md", path: "/Users/me/문서/업무/보고서/주간보고.md" }, 1300);
     this.emit(turnId, { kind: "toolResult", id: "c1", isError: false, summary: "" }, 1900);
     const text = "맞춤법 일곱 군데를 고쳤어요. 문장 순서나 표현은 건드리지 않았어요.";
     this.emit(turnId, { kind: "textBlock", messageId: "item_2", text }, 2300);
@@ -228,9 +228,9 @@ const mock = {
   /** Gemini는 글자가 조각으로 흘러 들어오고, 도구 뒤에 이어지는 글은 새 블록이다 (실제 stream-json 모양) */
   async sendGemini(turnId: string): Promise<number> {
     this.emit(turnId, { kind: "session", sessionId: "mock-gemini-session", model: "gemini-2.5-pro" }, 300);
-    const first = "1화 원고의 맞춤법을 고칠게요.";
+    const first = "주간보고 초안의 맞춤법을 고칠게요.";
     [...first].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: "gemini-0", text: ch }, 600 + i * 28));
-    this.emit(turnId, { kind: "toolUse", id: "g1", name: "Edit", summary: "/Users/me/문서/웹소설-염동력/원고/1화.md", path: "/Users/me/문서/웹소설-염동력/원고/1화.md" }, 1500);
+    this.emit(turnId, { kind: "toolUse", id: "g1", name: "Edit", summary: "/Users/me/문서/업무/보고서/주간보고.md", path: "/Users/me/문서/업무/보고서/주간보고.md" }, 1500);
     this.emit(turnId, { kind: "toolResult", id: "g1", isError: false, summary: "Successfully modified file" }, 2000);
     const text = "맞춤법 일곱 군데를 고쳤어요. 문장 순서나 표현은 건드리지 않았어요.";
     [...text].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: "gemini-1", text: ch }, 2300 + i * 18));
@@ -323,7 +323,7 @@ const mockSkills = {
     await wait(1200);
     const s = "anthropics/skills/skills";
     return [
-      { name: "docx", why: "원고와 보고서를 워드 문서로 다듬고 바꿀 때 도와줘요.", fit: 3, source: s },
+      { name: "docx", why: "보고서와 제안서를 워드 문서로 다듬고 바꿀 때 도와줘요.", fit: 3, source: s },
       { name: "brand-guidelines", why: "문서마다 글꼴과 색을 같은 모양으로 맞춰 줘요.", fit: 2, source: s },
       { name: "xlsx", why: "표로 정리한 자료를 엑셀 파일로 만들 때 써요.", fit: 1, source: s },
     ];

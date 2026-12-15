@@ -2,7 +2,7 @@ import sampleClaude from "./fixtures/interview-claude.txt?raw";
 import sampleLoose from "./fixtures/interview-loose.txt?raw";
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
 import { ko } from "../i18n/ko";
-import type { Change, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent } from "./types";
+import type { Change, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, MineSkill, PackList, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -53,6 +53,9 @@ export const skillInspect = (source: string, path: string, commit: string) => ca
 export const skillAiSummary = (source: string, path: string, commit: string, engine: Engine) => call<SkillAiSummary>("skill_ai_summary", { source, path, commit, engine }, () => mockSkills.summary());
 export const skillsRecommend = (dir: string, engine: Engine) => call<SkillRecommendation[]>("skills_recommend", { dir, engine }, () => mockSkills.recommend());
 export const skillsInstalled = (dir: string) => call<InstalledSkill[]>("skills_installed", { dir }, () => mockSkills.installedList());
+export const skillsMine = (dir: string) => call<MineSkill[]>("skills_mine", { dir }, () => mock.mine());
+export const packList = (dir: string) => call<PackList>("pack_list", { dir }, () => mock.packList());
+export const packSet = (dir: string, name: string, on: boolean) => call<string>("pack_set", { dir, name, on }, () => mock.packSet(name, on));
 export const skillInstall = (dir: string, source: string, path: string, commit: string, sha256: string) => call<string>("skill_install", { dir, source, path, commit, sha256 }, () => mockSkills.install(path, commit, sha256));
 export const skillToggle = (dir: string, name: string, on: boolean) => call<string>("skill_toggle", { dir, name, on }, () => mockSkills.toggle(name, on));
 export const skillCheckUpdate = (dir: string, name: string) => call<SkillUpdateCheck>("skill_check_update", { dir, name }, () => mockSkills.checkUpdate(name));
@@ -98,6 +101,18 @@ const mock = {
   trusted: Number(params.get("stage") || 0) > 2,
   async inspect(dir: string): Promise<FolderInfo> {
     return { exists: true, name: dir.split("/").pop() || dir, harness: this.installed, harnessVersion: this.installed ? "0.3.0" : null };
+  },
+  dev: false,
+  async packList(): Promise<PackList> {
+    return { packs: this.dev ? ["core", "dev"] : ["core"], available: ["core", "dev"], unsupported: false, devHint: params.get("devhint") === "1" };
+  },
+  async packSet(name: string, on: boolean) {
+    await wait(700);
+    if (name === "dev") this.dev = on;
+    return "HARNESS GENERATE: 반영했습니다.";
+  },
+  async mine(): Promise<MineSkill[]> {
+    return this.hasRules ? [{ name: "weekly-report", description: "주간 보고서를 우리 양식으로 정리하는 내 스킬", off: false }] : [];
   },
   async harnessStatus(): Promise<HarnessStatus> {
     return { installed: this.installed, version: this.installed ? "0.3.0" : null, trust: { claude: this.trusted, codex: this.trusted, gemini: this.trusted }, geminiInstalled: true };
@@ -146,7 +161,7 @@ const mock = {
   },
   async rulesBase(): Promise<{ packs: string[]; items: Omit<RuleItem, "file" | "off" | "when">[] }> {
     return {
-      packs: ["core"],
+      packs: this.dev ? ["core", "dev"] : ["core"],
       items: [
         { level: "A", title: "비밀 파일 읽기·수정 금지", detail: ".env, 키 파일 (Claude Code)", source: "harness.toml · core" },
         { level: "B", title: "고치기 전 원본 보관", detail: "AI가 파일을 고치거나 지우기 전 내용을 보관해, 답마다 되돌릴 수 있어요", source: "하네스 안전망" },

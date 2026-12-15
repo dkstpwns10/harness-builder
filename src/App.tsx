@@ -9,6 +9,8 @@ import { ko } from "./i18n/ko";
 import { entryOf, loadHistory, seedHistory, upsertHistory, type HistoryEntry } from "./lib/history";
 import {
   detectClis,
+  packList,
+  packSet,
   flowCheck,
   flowList,
   harnessGenerate,
@@ -30,7 +32,7 @@ import {
 } from "./lib/bridge";
 import { smokeConfig, smokeWatch } from "./lib/smoke";
 import { applyEvent } from "./lib/turns";
-import type { CliStatus, FlowList, Engine, FolderInfo, HarnessStatus, InstalledSkill, RulesView, Turn } from "./lib/types";
+import type { CliStatus, FlowList, Engine, FolderInfo, HarnessStatus, InstalledSkill, PackList, RulesView, Turn } from "./lib/types";
 
 const FOLDER_KEY = "hb.folder";
 const ENGINE_KEY = "hb.engine";
@@ -74,6 +76,7 @@ export default function App() {
   const saved = useRef(new Map<string, string>());
   const [hStatus, setHStatus] = useState<HarnessStatus | null>(null);
   const [hRules, setHRules] = useState<RulesView | null>(null);
+  const [hPacks, setHPacks] = useState<PackList | null>(null);
   const [hFlows, setHFlows] = useState<FlowList | null>(null);
   const folderRef = useRef<string | null>(folder);
   folderRef.current = folder;
@@ -96,6 +99,7 @@ export default function App() {
     setHStatus(s);
     setHRules(s?.installed ? await harnessRules(dir).catch(() => null) : null);
     setHFlows(s?.installed ? await flowList(dir).catch(() => null) : null);
+    setHPacks(s?.installed ? await packList(dir).catch(() => null) : null);
     inspectFolder(dir).then(setFolderInfo, () => setFolderInfo({ exists: false, name: dir, harness: false, harnessVersion: null }));
   }, []);
 
@@ -287,6 +291,11 @@ export default function App() {
     setTab("try");
     send(text);
   };
+  const enableDev = async () => {
+    if (!folder) return;
+    await packSet(folder, "dev", true);
+    await refreshHarness(folder);
+  };
   const startInterview = () => sendTry(ko.interview.start);
 
   return (
@@ -343,6 +352,7 @@ export default function App() {
                 folder={folder}
                 harnessInstalled={!!hStatus?.installed}
                 engine={engine}
+                onCreate={() => sendTry(ko.skills.createPrompt)}
                 onChanged={async () => {
                   if (folder) await refreshHarness(folder);
                 }}
@@ -351,6 +361,8 @@ export default function App() {
               <RulesPanel
                 status={hStatus}
                 rules={hRules}
+                packs={hPacks}
+                onPackDev={enableDev}
                 interviewBlocked={interviewBlocked}
                 onInterview={startInterview}
                 onTest={() => sendTry(ko.interview.test)}
@@ -380,6 +392,8 @@ export default function App() {
                 folderName={folderInfo?.name ?? folder?.split(/[\\/]/).filter(Boolean).pop() ?? ""}
                 status={hStatus}
                 rules={hRules}
+                packs={hPacks}
+                onPackDev={enableDev}
                 flows={hFlows}
                 skills={skills}
                 clis={clis}

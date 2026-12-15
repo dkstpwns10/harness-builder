@@ -60,6 +60,22 @@ export interface RuleDetail {
   off: boolean;
 }
 
+export interface PackList {
+  packs: string[];
+  available: string[];
+  /** 하네스 도구가 묶음 명령을 모르는 구버전 */
+  unsupported: boolean;
+  /** project.md 결과물에 코드·개발 흔적이 있는가 */
+  devHint: boolean;
+}
+
+/** 사용자가 AI와 만든 프로젝트 스킬 (설치 기록에 없는 것) */
+export interface MineSkill {
+  name: string;
+  description: string;
+  off: boolean;
+}
+
 export interface RulesView {
   packs: string[];
   items: RuleItem[];

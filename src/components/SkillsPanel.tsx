@@ -10,12 +10,15 @@ import {
   skillSourceRemove,
   skillToggle,
   skillsInstalled,
+  skillsMine,
   skillsList,
   skillsRecommend,
 } from "../lib/bridge";
-import type { Badge, Engine, InstalledSkill, SkillAiSummary, SkillInspection, SkillRecommendation, SourceListing } from "../lib/types";
+import { skillKo } from "../lib/skills-ko";
+import type { Badge, MineSkill, Engine, InstalledSkill, SkillAiSummary, SkillInspection, SkillRecommendation, SourceListing } from "../lib/types";
 
 const s = ko.skills;
+const aiCache = new Map<string, SkillAiSummary>();
 const lastLine = (e: unknown) => String(e).trim().split("\n").filter(Boolean).pop() ?? "";
 
 function BadgeMark({ badge }: { badge: Badge }) {
@@ -38,7 +41,8 @@ interface Target {
 function Detail({ target, folder, engine, onInstalled }: { target: Target; folder: string; engine: Engine; onInstalled: () => Promise<void> }) {
   const [insp, setInsp] = useState<SkillInspection | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [ai, setAi] = useState<SkillAiSummary | null>(null);
+  const cacheKey = `${target.source}|${target.path}|${target.commit}|${engine}`;
+  const [ai, setAi] = useState<SkillAiSummary | null>(aiCache.get(cacheKey) ?? null);
   const [aiState, setAiState] = useState<"idle" | "loading" | "failed">("idle");
   const [aiErr, setAiErr] = useState("");
   const [agree, setAgree] = useState(false);
@@ -49,6 +53,7 @@ function Detail({ target, folder, engine, onInstalled }: { target: Target; folde
     setAiState("loading");
     skillAiSummary(target.source, target.path, target.commit, engine).then(
       (r) => {
+        aiCache.set(cacheKey, r);
         setAi(r);
         setAiState("idle");
       },
@@ -57,7 +62,7 @@ function Detail({ target, folder, engine, onInstalled }: { target: Target; folde
         setAiState("failed");
       },
     );
-  }, [target.source, target.path, target.commit, engine]);
+  }, [target.source, target.path, target.commit, engine, cacheKey]);
 
   useEffect(() => {
     let live = true;
@@ -65,14 +70,13 @@ function Detail({ target, folder, engine, onInstalled }: { target: Target; folde
       (r) => {
         if (!live) return;
         setInsp(r);
-        askAi();
       },
       (e) => live && setErr(lastLine(e)),
     );
     return () => {
       live = false;
     };
-  }, [target.source, target.path, target.commit, askAi]);
+  }, [target.source, target.path, target.commit]);
 
   if (err) return <div className="skill-detail"><p className="notice notice-error" role="alert">{err}</p></div>;
   if (!insp) return <div className="skill-detail"><p className="muted">{s.inspecting}</p></div>;
@@ -113,6 +117,12 @@ function Detail({ target, folder, engine, onInstalled }: { target: Target; folde
             <dt>{s.runs}</dt><dd>{ai.runs}</dd>
             <dt>{s.careful}</dt><dd>{ai.careful}</dd>
           </dl>
+        )}
+        {!ai && aiState !== "loading" && (
+          <div className="skill-actions">
+            <button className="btn btn-sm" onClick={askAi}>{s.aiAsk}</button>
+            <span className="muted">{s.aiAskNote}</span>
+          </div>
         )}
         {aiState === "loading" && <p className="muted">{s.aiLoading}</p>}
         {aiState === "failed" && (
@@ -181,6 +191,21 @@ function Detail({ target, folder, engine, onInstalled }: { target: Target; folde
   );
 }
 
+/** 공식 출처는 미리 번역해 둔 한국어 설명 + 접힌 원문, 그 밖의 출처는 원문 그대로 */
+function Desc({ official, name, text }: { official: boolean; name: string; text: string }) {
+  const ko = skillKo(official, name, text);
+  if (!ko) return <p className="muted skill-desc" lang="en">{text || s.noDescription}</p>;
+  return (
+    <>
+      <p className="skill-desc"><strong>{ko.name}</strong> — {ko.desc}</p>
+      <details className="skill-files">
+        <summary>{s.original}</summary>
+        <p className="muted skill-desc" lang="en">{text}</p>
+      </details>
+    </>
+  );
+}
+
 function InstalledRow({ it, folder, engine, onChanged }: { it: InstalledSkill; folder: string; engine: Engine; onChanged: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -244,13 +269,16 @@ interface Props {
   folder: string | null;
   harnessInstalled: boolean;
   engine: Engine;
+  /** 새 스킬 만들기: 써 보기에 요청을 보낸다 */
+  onCreate: () => void;
   /** 설치·끄기 뒤 규칙/하네스 화면을 새로 읽게 한다 */
   onChanged: () => Promise<void>;
 }
 
-export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Props) {
+export function SkillsPanel({ folder, harnessInstalled, engine, onCreate, onChanged }: Props) {
   const [listing, setListing] = useState<SourceListing[] | null>(null);
   const [installed, setInstalled] = useState<InstalledSkill[]>([]);
+  const [mine, setMine] = useState<MineSkill[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [recs, setRecs] = useState<SkillRecommendation[] | null>(null);
   const [recBusy, setRecBusy] = useState(false);
@@ -264,6 +292,7 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
     async (refresh: boolean) => {
       if (!folder) return;
       setInstalled(await skillsInstalled(folder).catch(() => []));
+      setMine(await skillsMine(folder).catch(() => []));
       setListing(await skillsList(folder, refresh).catch((e) => [{ source: { id: "", repo: "", path: "", official: false }, commit: "", skills: [], error: lastLine(e) }]));
     },
     [folder],
@@ -319,6 +348,15 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
       <p className="skills-intro">{s.intro}</p>
       </header>
 
+      <section className="skills-sec" aria-labelledby="sk-new">
+        <div className="section-head"><h2 id="sk-new">{s.createTitle}</h2></div>
+        <p className="skills-text">{s.createBody}</p>
+        <div className="skill-actions">
+          <button className="btn" onClick={onCreate} disabled={!harnessInstalled || !folder}>{s.createTitle}</button>
+          {!harnessInstalled && <span className="muted">{s.createNeed}</span>}
+        </div>
+      </section>
+
       <section className="skills-sec" aria-labelledby="sk-find">
         <div className="section-head"><h2 id="sk-find">{s.findTitle}</h2></div>
         <p className="skills-text">{s.findBody}</p>
@@ -347,6 +385,25 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
                 </li>
               );
             })}
+          </ul>
+        )}
+      </section>
+
+      <section className="skills-sec" aria-labelledby="sk-mine">
+        <div className="section-head"><h2 id="sk-mine">{s.mineTitle}</h2></div>
+        {mine.length === 0 && <p className="muted">{s.mineNone}</p>}
+        {mine.length > 0 && (
+          <ul className="skill-list">
+            {mine.map((m) => (
+              <li key={m.name} className={`skill${m.off ? " is-off" : ""}`}>
+                <div className="skill-line">
+                  <span className="skill-name">{m.name}</span>
+                  <span className="stamp">{s.mineTag}</span>
+                  {m.off && <span className="muted">{s.installedOff}</span>}
+                </div>
+                {m.description && <p className="skill-desc">{m.description}</p>}
+              </li>
+            ))}
           </ul>
         )}
       </section>
@@ -411,7 +468,7 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onChanged }: Pro
                       {k.installed && <span className="stamp stamp-ok">{s.installedTag}</span>}
                       <button className="link" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? s.close : s.details}</button>
                     </div>
-                    <p className="muted skill-desc" lang="en">{k.description || s.noDescription}</p>
+                    <Desc official={l.source.official} name={k.name} text={k.description} />
                     {open === key && <Detail target={{ source: l.source.id, path: k.path, name: k.name, commit: l.commit }} folder={folder} engine={engine} onInstalled={changed} />}
                   </li>
                 );

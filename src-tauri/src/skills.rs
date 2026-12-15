@@ -999,6 +999,32 @@ pub struct InstalledSkill {
     pub present: bool,
 }
 
+#[derive(Serialize)]
+pub struct MineSkill {
+    pub name: String,
+    pub description: String,
+    pub off: bool,
+}
+
+/// 사용자가(AI와 함께) 만든 프로젝트 스킬 — `.harness/project/skills*/<이름>/SKILL.md` 중 설치 기록(lock)에 없는 것
+#[tauri::command]
+pub fn skills_mine(dir: String) -> Vec<MineSkill> {
+    let d = Path::new(&dir);
+    let locked: Vec<String> = read_lock(d).into_iter().map(|e| e.name).collect();
+    let mut out = Vec::new();
+    for (sub, off) in [("skills", false), ("skills-off", true)] {
+        let Ok(rd) = std::fs::read_dir(d.join(".harness/project").join(sub)) else { continue };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !valid_name(&name) || locked.contains(&name) { continue; }
+            let Ok(md) = std::fs::read_to_string(e.path().join("SKILL.md")) else { continue };
+            out.push(MineSkill { name, description: frontmatter_description(&md), off });
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
 #[tauri::command]
 pub fn skills_installed(dir: String) -> Vec<InstalledSkill> {
     let d = Path::new(&dir);

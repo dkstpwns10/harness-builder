@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ko } from "../i18n/ko";
 import type { HistoryEntry } from "../lib/history";
-import type { CliStatus, FlowList, HarnessStatus, InstalledSkill, RulesView } from "../lib/types";
+import type { CliStatus, FlowList, HarnessStatus, InstalledSkill, PackList, RulesView } from "../lib/types";
 import { Avatar } from "./Avatar";
 import { buildTodo } from "./OrdersHome";
 import { InstallCard } from "./SetupCards";
@@ -14,6 +14,8 @@ interface Props {
   folderName: string;
   status: HarnessStatus | null;
   rules: RulesView | null;
+  packs: PackList | null;
+  onPackDev: () => Promise<void>;
   flows: FlowList | null;
   skills: InstalledSkill[];
   clis: CliStatus[] | null;
@@ -35,6 +37,19 @@ const PARTS = ["rules", "flows", "skills", "safety"] as const;
 
 export function HomePanel(p: Props) {
   const [open, setOpen] = useState(false);
+  const [devBusy, setDevBusy] = useState(false);
+  const [devErr, setDevErr] = useState("");
+  const enableDev = async () => {
+    setDevBusy(true);
+    setDevErr("");
+    try {
+      await p.onPackDev();
+    } catch (e) {
+      setDevErr(String(e).trim().split("\n").filter(Boolean).pop() ?? "");
+    } finally {
+      setDevBusy(false);
+    }
+  };
   const [trustBusy, setTrustBusy] = useState(false);
   const [trustMsg, setTrustMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const trust = async () => {
@@ -158,6 +173,13 @@ export function HomePanel(p: Props) {
             </>
           )}
         </div>
+        {p.packs && !p.packs.unsupported && p.packs.devHint && p.packs.available.includes("dev") && !p.packs.packs.includes("dev") && (
+          <div className="notice notice-warn">
+            <p>{ko.harness.packDevHint}</p>
+            <button type="button" className="btn btn-sm" disabled={devBusy} onClick={enableDev}>{devBusy ? ko.harness.packDevBusy : ko.harness.packDevOn}</button>
+            {devErr && <p className="hx-error" role="alert">{ko.harness.packDevFail} — {devErr}</p>}
+          </div>
+        )}
       </section>
 
       <section className="home-sec" aria-label={H.partsTitle}>

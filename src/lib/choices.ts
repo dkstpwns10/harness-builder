@@ -108,6 +108,11 @@ function parseLoose(body: string): { body: string; blocks: ChoiceBlock[] } {
   return { body: lines.filter((_, k) => !drop.has(k)).join("\n"), blocks: groups.map((g) => g.block) };
 }
 
+/** 답 첫머리의 "Triage: … — Workflow: …" 줄은 사용자에게 필요 없어 뺀다 (스트리밍 중 반쯤 온 줄 포함) */
+export function stripTriage(text: string): string {
+  return text.replace(/^\s*(?:\*\*|_)?Triage(?:\*\*|_)?\s*[:：][^\n]*(?:\n|$)/i, "");
+}
+
 export function parseChoices(text: string, opts: { loose?: boolean } = {}): ParsedChoices {
   const blocks: ChoiceBlock[] = [];
   let body = text.replace(FENCE, (all, inner: string) => {
@@ -128,7 +133,7 @@ export function parseChoices(text: string, opts: { loose?: boolean } = {}): Pars
     body = l.body;
     blocks.push(...l.blocks);
   }
-  return { body: body.replace(/\n{3,}/g, "\n\n").trim(), blocks, pending };
+  return { body: stripTriage(body).replace(/\n{3,}/g, "\n\n").trim(), blocks, pending };
 }
 
 /** 지난 답 요약용 한 줄 */

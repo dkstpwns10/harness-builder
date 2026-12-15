@@ -120,6 +120,51 @@ pub async fn flow_list(dir: &Path) -> FlowList {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PackList {
+    #[serde(default)]
+    pub packs: Vec<String>,
+    #[serde(default)]
+    pub available: Vec<String>,
+    /// 하네스 도구에 묶음 명령이 없을 때 (구버전)
+    #[serde(default)]
+    pub unsupported: bool,
+    /// project.md 결과물 구역에 코드·개발 흔적이 보이는가 (개발 팩 제안용)
+    #[serde(default, rename = "devHint")]
+    pub dev_hint: bool,
+}
+
+/// project.md의 "## 결과물" 구역에 코드/개발 낱말이 있는가
+pub fn dev_hint_of(md: &str) -> bool {
+    let mut on = false;
+    for l in md.lines() {
+        if l.starts_with("## ") { on = l.contains("결과물"); continue; }
+        if on && (l.contains("코드") || l.contains("개발")) { return true; }
+    }
+    false
+}
+
+pub fn parse_pack_list(out: &str) -> PackList {
+    match parse_json::<PackList>(out) {
+        Some(p) if !p.available.is_empty() || !p.packs.is_empty() => p,
+        _ => PackList { unsupported: true, ..Default::default() },
+    }
+}
+
+pub async fn pack_list(dir: &Path) -> PackList {
+    if !installed(dir) {
+        return PackList { unsupported: true, ..Default::default() };
+    }
+    match run(dir, &["pack", "list", "--json"]).await {
+        Ok((_, out)) => {
+            let mut p = parse_pack_list(&out);
+            p.dev_hint = std::fs::read_to_string(dir.join(".harness/project/project.md")).map(|m| dev_hint_of(&m)).unwrap_or(false);
+            p
+        }
+        Err(_) => PackList { unsupported: true, ..Default::default() },
+    }
+}
+
 pub async fn flow_check(dir: &Path) -> FlowCheck {
     match run(dir, &["flow", "check", "--json"]).await {
         Ok((_, out)) => parse_flow_check(&out),
@@ -450,6 +495,15 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn pack_json_parses() {
+        let p = parse_pack_list("{\"packs\":[\"core\"],\"available\":[\"core\",\"dev\"]}");
+        assert!(!p.unsupported && p.packs == vec!["core"] && p.available.len() == 2);
+        assert!(parse_pack_list("알 수 없는 명령이에요").unsupported);
+        assert!(dev_hint_of("# x\n## 결과물\n- 웹 앱 코드\n## 다른\n"));
+        assert!(!dev_hint_of("## 일\n개발\n## 결과물\n- 보고서\n"));
+    }
 
     #[test]
     fn flow_json_parses() {

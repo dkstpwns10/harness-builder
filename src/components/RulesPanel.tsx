@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { ko } from "../i18n/ko";
 import "../styles/harness.css";
-import type { HarnessStatus, RuleDetail, RuleItem, RulesView } from "../lib/types";
+import type { HarnessStatus, RuleDetail, PackList, RuleItem, RulesView } from "../lib/types";
 
 interface Props {
   status: HarnessStatus | null;
   rules: RulesView | null;
+  packs: PackList | null;
+  onPackDev: () => Promise<void>;
   /** 인터뷰를 시작할 수 없는 이유 (없으면 null) */
   interviewBlocked: string | null;
   onInterview: () => void;
@@ -129,7 +131,27 @@ function MyRuleCard({ r, onRead, onSave, onToggle }: { r: RuleItem; onRead: Prop
 }
 
 /** 규칙 면: 인터뷰 카드 + 지금 적용되는 규칙(강제 수준별) */
-export function RulesPanel({ status, rules, interviewBlocked, onInterview, onTest, onReadRule, onSaveRule, onToggleRule }: Props) {
+function DevPack({ onPackDev }: { onPackDev: () => Promise<void> }) {
+  const h = ko.harness;
+  const [st, setSt] = useState<{ busy: boolean; err: string }>({ busy: false, err: "" });
+  const go = async () => {
+    setSt({ busy: true, err: "" });
+    try {
+      await onPackDev();
+    } catch (e) {
+      setSt({ busy: false, err: String(e).trim().split("\n").filter(Boolean).pop() ?? "" });
+    }
+  };
+  return (
+    <div className="hx-pack-on">
+      <p className="hx-meta">{h.packDevOnNote}</p>
+      <button type="button" className="btn btn-sm" disabled={st.busy} onClick={go}>{st.busy ? h.packDevBusy : h.packDevOn}</button>
+      {st.err && <p className="notice notice-error" role="alert">{h.packDevFail} — {st.err}</p>}
+    </div>
+  );
+}
+
+export function RulesPanel({ status, rules, packs, onPackDev, interviewBlocked, onInterview, onTest, onReadRule, onSaveRule, onToggleRule }: Props) {
   const h = ko.harness;
   const iv = ko.interview;
   if (!status) return <div className="hx" />;
@@ -164,8 +186,9 @@ export function RulesPanel({ status, rules, interviewBlocked, onInterview, onTes
       <section className="hx-rules" aria-labelledby="rules-h">
       <div className="section-head">
         <h2 id="rules-h">{h.rulesTitle}</h2>
-        {rules && <span className="aside">{h.packs(rules.packs)}</span>}
+        {rules && <span className="aside">{rules.packs.includes("dev") || !packs || packs.unsupported ? h.packs(rules.packs) : h.packDevOff}</span>}
       </div>
+      {packs && !packs.unsupported && packs.available.includes("dev") && !packs.packs.includes("dev") && <DevPack onPackDev={onPackDev} />}
       {(mine.length > 0 || offRules.length > 0) && (
         <section className="hx-level" aria-labelledby="lv-mine">
           <header className="hx-level-head">

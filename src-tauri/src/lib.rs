@@ -57,6 +57,14 @@ fn inspect_folder(dir: String) -> FolderInfo {
 /// 앱이 보내는 모든 턴에 붙이는 안내: 사용자에게 고르게 할 때 쓰는 선택 블록 형식 (화면이 버튼 카드로 그린다).
 pub const CHOICE_GUIDE: &str = "사용자가 직접 골라야 하는 갈림길일 때만, 답 맨 끝에 아래 형식의 블록을 쓴다. 고를 필요 없는 일에는 쓰지 않는다.\n```선택\n질문: 보고서 표는 어떤 순서로 정리할까요?\n- 거래처 이름순 (추천) | 찾기 쉬워요\n- 매출 많은 순 | 중요한 곳이 먼저 보여요\n```\n규칙: 펜스 언어는 선택, 첫 줄은 `질문:`(여러 개 고르게 하려면 `질문(여러 개):`), 선택지는 `- 라벨 | 설명` 2~4개(설명은 생략 가능). 추천은 하나에만 라벨 끝에 `(추천)`. 질문을 여러 개 하면 모든 질문을 빠짐없이 각각 블록으로 쓴다(질문마다 블록 하나). 본문에는 질문이나 선택지를 번호 목록으로 따로 쓰지 않는다. '기타'·'직접 입력' 선택지는 넣지 않는다 — 앱이 적는 칸을 따로 준다. 블록 뒤에는 아무것도 쓰지 않는다.";
 
+/// 앱 안에서 대화 중임을 알리는 안내: 한국어만, 터미널 명령 금지, Triage 줄 금지.
+pub const APP_GUIDE: &str = "너는 지금 하네스 앱 안에서 비개발자 사용자와 대화 중이다. ① 중간 진행 문장을 포함해 모든 글을 한국어로 쓴다. ② 규칙이나 스킬을 바꾸면 앱이 답이 끝난 뒤 자동으로 반영(generate·sync)한다. 사용자에게 터미널 명령을 실행하라고 시키지 말고, 필요하면 \"앱이 바로 반영해요\"라고만 말한다. ③ \"Triage: …\" 줄은 쓰지 않는다. 등급 판단은 속으로만 한다.";
+
+/// 엔진에 붙이는 앱 안내 전체 (앱 안내 + 선택 블록 형식).
+pub fn app_instructions() -> String {
+    format!("{APP_GUIDE}\n\n{CHOICE_GUIDE}")
+}
+
 /// Claude Code를 한 번 실행하고 출력 줄마다 sink로 화면 이벤트를 넘긴다. 멈춤 신호가 오면 프로세스를 끝낸다.
 pub async fn run_claude(
     claude: &Path,
@@ -67,7 +75,7 @@ pub async fn run_claude(
     sink: impl FnMut(UiEvent),
 ) {
     let mut cmd = Command::new(claude);
-    cmd.args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "acceptEdits", "--append-system-prompt", CHOICE_GUIDE]);
+    cmd.args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "acceptEdits", "--append-system-prompt", &app_instructions()]);
     if let Some(s) = session.filter(|s| !s.is_empty()) {
         cmd.args(["--resume", s]);
     }
@@ -94,7 +102,7 @@ pub async fn run_codex(
         cmd.arg("resume");
     }
     cmd.args(["--json", "--skip-git-repo-check", "-c", "sandbox_mode=\"workspace-write\"", "-c", "approval_policy=\"never\""]);
-    cmd.arg("-c").arg(format!("developer_instructions={}", serde_json::to_string(CHOICE_GUIDE).unwrap_or_default())); // JSON 문자열은 TOML 문자열로도 유효
+    cmd.arg("-c").arg(format!("developer_instructions={}", serde_json::to_string(&app_instructions()).unwrap_or_default())); // JSON 문자열은 TOML 문자열로도 유효
     if bypass_hook_trust {
         cmd.arg("--dangerously-bypass-hook-trust");
     }
@@ -365,6 +373,30 @@ async fn project_rule_toggle(dir: String, name: String, on: bool) -> Result<Stri
 }
 
 #[tauri::command]
+async fn pack_list(dir: String) -> harness::PackList {
+    harness::pack_list(Path::new(&dir)).await
+}
+
+/// 묶음(개발 팩 등)을 켜거나 끈다. 앞뒤로 checkpoint, 끝나면 반영(generate).
+#[tauri::command]
+async fn pack_set(dir: String, name: String, on: bool) -> Result<String, String> {
+    if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') || name.is_empty() {
+        return Err("묶음 이름이 올바르지 않아요.".into());
+    }
+    keep_original(&dir).await;
+    let (ok, out) = harness::run(Path::new(&dir), &["pack", if on { "add" } else { "remove" }, &name]).await?;
+    if !ok {
+        let low = out.to_lowercase();
+        return Err(if low.contains("unknown") || low.contains("usage") || low.contains("unrecognized") || low.contains("invalid") && low.contains("command") {
+            "이 하네스 도구는 아직 묶음 켜기를 몰라요. 앱을 새로 설치하면 쓸 수 있어요.".into()
+        } else { out });
+    }
+    let gen = harness_generate(dir.clone()).await.unwrap_or_default();
+    keep_original(&dir).await;
+    Ok(format!("{out}\n{gen}").trim().to_string())
+}
+
+#[tauri::command]
 async fn flow_list(dir: String) -> harness::FlowList {
     harness::flow_list(Path::new(&dir)).await
 }
@@ -430,8 +462,8 @@ pub fn run() {
         .manage(TurnControl::default())
         .invoke_handler(tauri::generate_handler![
             detect_clis, inspect_folder, send_message, stop_turn, smoke_config, smoke_report,
-            harness_status, harness_install, harness_trust, harness_rules, flow_list, flow_check, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
-            skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary
+            harness_status, harness_install, harness_trust, harness_rules, pack_list, pack_set, flow_list, flow_check, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
+            skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skills_mine, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary
         ])
         .run(tauri::generate_context!())
         .expect("하네스 빌더를 시작하지 못했습니다");

@@ -94,3 +94,13 @@ console.log("choices: claude/codex samples ok");
   assert.equal(r.blocks[0].options[2].desc, "직접 적어 주세요");
 }
 console.log("choices: other label ok");
+
+// Triage 줄은 본문에서 뺀다
+r = parseChoices("Triage: LIGHT (작은 일) — Workflow: feature\n\n안녕하세요.");
+assert.equal(r.body, "안녕하세요.");
+r = parseChoices("**Triage: STANDARD (이유)**\n본문");
+assert.equal(r.body, "본문");
+r = parseChoices("Triage: LIGH");
+assert.equal(r.body, "");
+r = parseChoices("앞\nTriage 얘기는 아니에요");
+assert.equal(r.body, "앞\nTriage 얘기는 아니에요");

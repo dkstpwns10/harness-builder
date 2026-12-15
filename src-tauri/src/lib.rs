@@ -5,6 +5,7 @@ pub mod harness;
 pub mod proc;
 pub mod skills;
 pub mod start;
+pub mod newskill;
 pub mod stream;
 
 use serde::Serialize;
@@ -568,7 +569,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             detect_clis, inspect_folder, send_message, answer_approval, stop_turn, smoke_config, smoke_report,
             harness_status, harness_install, harness_trust, harness_rules, pack_list, pack_set, flow_list, flow_check, text_sync, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
-            skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skills_mine, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary, start::start_facts, start::start_make
+            skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skills_mine, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary, start::start_facts, start::start_make, newskill::skill_make
         ])
         .run(tauri::generate_context!())
         .expect("하네스 빌더를 시작하지 못했습니다");

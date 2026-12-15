@@ -108,7 +108,7 @@ export function StartForm({ folder, engine, blocked, onDone }: Props) {
   );
 }
 
-function PickGroup({ legend, options, on, onPick, off, single }: { legend: string; options: readonly string[]; on: string[]; onPick: (v: string) => void; off: boolean; single?: boolean }) {
+export function PickGroup({ legend, options, on, onPick, off, single }: { legend: string; options: readonly string[]; on: string[]; onPick: (v: string) => void; off: boolean; single?: boolean }) {
   return (
     <fieldset className="start-group">
       <legend className="start-legend">

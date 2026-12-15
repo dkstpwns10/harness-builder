@@ -1102,6 +1102,11 @@ pub(crate) struct Asked {
 pub(crate) const ASK_SYSTEM: &str = "너는 비개발자를 돕는 도우미다. 쉬운 한국어로 쓰고, 요청한 형식(JSON)만 답한다. 도구는 쓰지 않는다.";
 
 pub(crate) async fn ask_engine(cache: &Path, engine: &str, system: &str, prompt: &str) -> Result<Asked, String> {
+    ask_engine_with(cache, engine, system, prompt, false).await
+}
+
+/// web=true: Claude에 웹 검색·웹 읽기만 켜고 자동 허용한다 (조사 한도는 프롬프트로). Codex·Gemini는 아는 지식으로만.
+pub(crate) async fn ask_engine_with(cache: &Path, engine: &str, system: &str, prompt: &str, web: bool) -> Result<Asked, String> {
     use tokio::io::AsyncWriteExt;
     use tokio::process::Command;
     let scratch = cache.join("ai-scratch");
@@ -1119,7 +1124,10 @@ pub(crate) async fn ask_engine(cache: &Path, engine: &str, system: &str, prompt:
         "codex" => cmd.args(["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "-c"]).arg(format!("developer_instructions={}", serde_json::to_string(system).unwrap_or_default())).arg("-"),
         // plan = 읽기 전용 승인 모드 (파일을 바꾸지 않는다)
         "gemini" => cmd.args(["-p", "", "--output-format", "stream-json", "--approval-mode", "plan"]),
-        _ => cmd.args(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--setting-sources", "", "--system-prompt", system]),
+        _ => {
+            cmd.args(["-p", "--output-format", "json", "--no-session-persistence", "--setting-sources", "", "--system-prompt", system]);
+            if web { cmd.args(["--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch"]) } else { cmd.args(["--tools", ""]) }
+        }
     };
     cmd.current_dir(&scratch).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
     let mut child = cmd.spawn().map_err(|e| format!("{label}를 실행하지 못했어요: {e}"))?;
@@ -1127,7 +1135,7 @@ pub(crate) async fn ask_engine(cache: &Path, engine: &str, system: &str, prompt:
         let _ = si.write_all(prompt.as_bytes()).await;
         drop(si);
     }
-    let out = tokio::time::timeout(Duration::from_secs(240), child.wait_with_output())
+    let out = tokio::time::timeout(Duration::from_secs(if web { 480 } else { 240 }), child.wait_with_output())
         .await
         .map_err(|_| format!("{label}가 너무 오래 걸려 멈췄어요. 잠시 뒤 다시 해 주세요."))?
         .map_err(|e| format!("{label}를 실행하지 못했어요: {e}"))?;

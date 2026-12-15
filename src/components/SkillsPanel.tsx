@@ -15,7 +15,8 @@ import {
   skillsRecommend,
 } from "../lib/bridge";
 import { skillKo } from "../lib/skills-ko";
-import type { Badge, MineSkill, Engine, InstalledSkill, SkillAiSummary, SkillInspection, SkillRecommendation, SourceListing } from "../lib/types";
+import { SkillForm } from "./SkillForm";
+import type { Badge, MineSkill, Engine, SkillResult, InstalledSkill, SkillAiSummary, SkillInspection, SkillRecommendation, SourceListing } from "../lib/types";
 
 const s = ko.skills;
 const aiCache = new Map<string, SkillAiSummary>();
@@ -269,13 +270,16 @@ interface Props {
   folder: string | null;
   harnessInstalled: boolean;
   engine: Engine;
-  /** 새 스킬 만들기: 써 보기에 요청을 보낸다 */
-  onCreate: () => void;
+  /** 이 일에 맞는 스킬 만들기 (AI 한 번) */
+  seed: string;
+  blocked: string | null;
+  onSkillDone: (r: SkillResult, sentence: string, startedAt: number) => Promise<void>;
+  skillNote: { ok: boolean; text: string; extra?: string } | null;
   /** 설치·끄기 뒤 규칙/하네스 화면을 새로 읽게 한다 */
   onChanged: () => Promise<void>;
 }
 
-export function SkillsPanel({ folder, harnessInstalled, engine, onCreate, onChanged }: Props) {
+export function SkillsPanel({ folder, harnessInstalled, engine, seed, blocked, onSkillDone, skillNote, onChanged }: Props) {
   const [listing, setListing] = useState<SourceListing[] | null>(null);
   const [installed, setInstalled] = useState<InstalledSkill[]>([]);
   const [mine, setMine] = useState<MineSkill[]>([]);
@@ -351,10 +355,17 @@ export function SkillsPanel({ folder, harnessInstalled, engine, onCreate, onChan
       <section className="skills-sec" aria-labelledby="sk-new">
         <div className="section-head"><h2 id="sk-new">{s.createTitle}</h2></div>
         <p className="skills-text">{s.createBody}</p>
-        <div className="skill-actions">
-          <button className="btn" onClick={onCreate} disabled={!harnessInstalled || !folder}>{s.createTitle}</button>
-          {!harnessInstalled && <span className="muted">{s.createNeed}</span>}
-        </div>
+        {skillNote && (
+          <div className={`notice ${skillNote.ok ? "notice-ok" : "notice-error"}`} role="status">
+            <p>{skillNote.text}</p>
+            {skillNote.extra && <p className="muted">{skillNote.extra}</p>}
+          </div>
+        )}
+        {harnessInstalled && folder ? (
+          <SkillForm folder={folder} engine={engine} seed={seed} blocked={blocked} onDone={onSkillDone} />
+        ) : (
+          <p className="muted">{s.createNeed}</p>
+        )}
       </section>
 
       <section className="skills-sec" aria-labelledby="sk-find">

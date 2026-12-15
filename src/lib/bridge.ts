@@ -2,7 +2,7 @@ import sampleClaude from "./fixtures/interview-claude.txt?raw";
 import sampleLoose from "./fixtures/interview-loose.txt?raw";
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
 import { ko } from "../i18n/ko";
-import type { Change, Facts, StartInput, StartResult, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, MineSkill, PackList, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent } from "./types";
+import type { Change, Facts, SkillInput, SkillResult, StartInput, StartResult, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, MineSkill, PackList, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -44,6 +44,7 @@ export const ruleWrite = (dir: string, name: string, body: string) => call<strin
 export const ruleToggle = (dir: string, name: string, on: boolean) => call<string>("project_rule_toggle", { dir, name, on }, () => mock.ruleToggle(name, on));
 /** 바뀐 문서(PDF·엑셀·워드·한글)만 텍스트로 바꾼다 — 폴더를 열 때와 답이 끝날 때 조용히 */
 export const textSync = (dir: string) => call<{ converted: number; total: number; empty: number; failed: number } | null>("text_sync", { dir }, async () => null);
+export const skillMake = (dir: string, engine: Engine, input: SkillInput) => call<SkillResult>("skill_make", { dir, engine, input }, () => mock.skillMake(input));
 export const startFacts = (dir: string) => call<Facts>("start_facts", { dir }, () => mock.facts());
 export const startMake = (dir: string, engine: Engine, input: StartInput) => call<StartResult>("start_make", { dir, engine, input }, () => mock.startMake(input));
 export const turnChanges = (dir: string, since: number) => call<Change[]>("turn_changes", { dir, since }, () => mock.changes());
@@ -145,6 +146,11 @@ const mock = {
     await wait(200);
     if (params.get("facts") === "empty") return { total: 0, kinds: [], recent: [], dirs: [], truncated: false };
     return { total: 148, kinds: [{ kind: "표", count: 61 }, { kind: "PDF", count: 40 }, { kind: "문서", count: 22 }, { kind: "이미지", count: 19 }, { kind: "기타", count: 6 }], recent: ["정산/12월.xlsx"], dirs: ["정산", "영수증"], truncated: false };
+  },
+  async skillMake(input: SkillInput): Promise<SkillResult> {
+    await wait(2000);
+    if (params.get("skill") === "fail") throw "AI 답에서 스킬 초안을 읽지 못했어요. 다시 해 주세요.";
+    return { name: "settlement-check", title: "정산표 대조", description: `${input.sentence} — 정산표를 원본과 대조한다`, example: "이번 달 정산표 대조해줘", sources: input.research ? 3 : 0, unverified: ["부가세 신고 기한은 해마다 확인"], usage: { input: 30000, output: 4000, cacheRead: 0, cacheWrite: 0, costUsd: 0.3 }, syncError: null };
   },
   async startMake(input: StartInput): Promise<StartResult> {
     await wait(1800);

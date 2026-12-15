@@ -259,3 +259,21 @@ export interface StartResult {
   usage: Usage | null;
   syncError: string | null;
 }
+export interface SkillInput {
+  sentence: string;
+  outputs: string[];
+  musts: string[];
+  research: boolean;
+  field: string;
+  fieldHint: string;
+}
+export interface SkillResult {
+  name: string;
+  title: string;
+  description: string;
+  example: string;
+  sources: number;
+  unverified: string[];
+  usage: Usage | null;
+  syncError: string | null;
+}

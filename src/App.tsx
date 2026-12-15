@@ -36,7 +36,7 @@ import { smokeConfig, smokeWatch } from "./lib/smoke";
 import { applyEvent } from "./lib/turns";
 import { approvalKey, loadPerm, savePerm, type PermLevel } from "./lib/permission";
 import { formatPercent, usagePercent } from "./lib/usage";
-import type { CliStatus, FlowList, Engine, FolderInfo, HarnessStatus, InstalledSkill, PackList, RulesView, StartResult, Turn } from "./lib/types";
+import type { CliStatus, FlowList, Engine, FolderInfo, HarnessStatus, InstalledSkill, PackList, RulesView, SkillResult, StartResult, Turn } from "./lib/types";
 
 const FOLDER_KEY = "hb.folder";
 const ENGINE_KEY = "hb.engine";
@@ -334,7 +334,35 @@ export default function App() {
   // 내 규칙이 없으면 규칙 화면의 "첫 규칙 만들기"로 (AI 한 번), 있으면 대화로 다듬기
   const startInterview = () => (hasMyRules ? sendTry(ko.interview.start) : setTab("rules"));
   const [startNote, setStartNote] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => setStartNote(null), [folder]);
+  const [skillNote, setSkillNote] = useState<{ ok: boolean; text: string; extra?: string } | null>(null);
+  useEffect(() => {
+    setStartNote(null);
+    setSkillNote(null);
+  }, [folder]);
+  // 스킬 만들기에 미리 채울 한 문장: 첫 규칙 만들기에서 적은 일
+  const startPrefix = ko.start.historyPrompt("");
+  const skillSeed = history.find((e) => e.id.startsWith("start-"))?.prompt.replace(startPrefix, "") ?? "";
+  const onSkillDone = async (r: SkillResult, sentence: string, at: number) => {
+    const dir = folder;
+    if (!dir) return;
+    const pct = r.usage ? usagePercent(r.usage, engine) : undefined;
+    const text = r.syncError ? ko.newSkill.syncFailed(r.syncError) : `${ko.newSkill.done(r.title || r.name, r.example, r.sources)}${pct ? ` (${ko.usage.label} ${formatPercent(pct)})` : ""}`;
+    setSkillNote({ ok: !r.syncError, text, extra: r.unverified.length ? ko.newSkill.unverified(r.unverified) : undefined });
+    setHistory(
+      upsertHistory(dir, {
+        id: `skill-${at}`,
+        prompt: ko.newSkill.historyPrompt(sentence),
+        engine,
+        startedAt: at,
+        seconds: Math.max(1, Math.round((Date.now() - at) / 1000)),
+        status: "done",
+        files: [{ path: `.harness/project/skills/${r.name}/SKILL.md`, kind: "created" as const }],
+        answer: text,
+        usagePct: pct,
+      }),
+    );
+    await refreshHarness(dir);
+  };
   const onStartDone = async (r: StartResult, sentence: string, at: number) => {
     const dir = folder;
     if (!dir) return;
@@ -420,7 +448,10 @@ export default function App() {
                 folder={folder}
                 harnessInstalled={!!hStatus?.installed}
                 engine={engine}
-                onCreate={() => sendTry(ko.skills.createPrompt)}
+                seed={skillSeed}
+                blocked={interviewBlocked}
+                onSkillDone={onSkillDone}
+                skillNote={skillNote}
                 onChanged={async () => {
                   if (folder) await refreshHarness(folder);
                 }}
@@ -438,6 +469,7 @@ export default function App() {
                 engine={engine}
                 onStartDone={onStartDone}
                 startNote={startNote}
+                onGoSkills={() => setTab("skills")}
                 onReadRule={(name) => ruleRead(folder ?? "", name)}
                 onSaveRule={async (name, body) => {
                   if (!folder) return;

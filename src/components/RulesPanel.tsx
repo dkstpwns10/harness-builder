@@ -22,6 +22,8 @@ interface Props {
   onStartDone: (r: StartResult, sentence: string, startedAt: number) => Promise<void>;
   /** 첫 규칙 만들기 결과 한 줄 */
   startNote: { ok: boolean; text: string } | null;
+  /** 다음 걸음: 이 일에 맞는 스킬 만들기 */
+  onGoSkills: () => void;
 }
 
 function Inline({ text }: { text: string }) {
@@ -161,7 +163,7 @@ function DevPack({ onPackDev }: { onPackDev: () => Promise<void> }) {
   );
 }
 
-export function RulesPanel({ status, rules, packs, onPackDev, interviewBlocked, onInterview, onTest, onReadRule, onSaveRule, onToggleRule, folder, engine, onStartDone, startNote }: Props) {
+export function RulesPanel({ status, rules, packs, onPackDev, interviewBlocked, onInterview, onTest, onReadRule, onSaveRule, onToggleRule, folder, engine, onStartDone, startNote, onGoSkills }: Props) {
   const h = ko.harness;
   const iv = ko.interview;
   if (!status) return <div className="hx" />;
@@ -182,6 +184,15 @@ export function RulesPanel({ status, rules, packs, onPackDev, interviewBlocked, 
     <div className="hx">
       <h1 className="page-title">{h.rulesPage}</h1>
       {startNote && <p className={`notice ${startNote.ok ? "notice-ok" : "notice-error"}`} role="status">{startNote.text}</p>}
+      {startNote?.ok && (
+        <section className="hx-sec" aria-labelledby="next-skill-h">
+          <div className="section-head"><h2 id="next-skill-h">{ko.newSkill.next}</h2></div>
+          <p className="hx-body">{ko.newSkill.nextBody}</p>
+          <div className="hx-actions">
+            <button type="button" className="btn btn-primary" onClick={onGoSkills}>{ko.newSkill.nextButton}</button>
+          </div>
+        </section>
+      )}
       {!mine.length && !offRules.length && folder ? (
         <StartForm folder={folder} engine={engine} blocked={interviewBlocked} onDone={onStartDone} />
       ) : (

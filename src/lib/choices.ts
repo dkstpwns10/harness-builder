@@ -12,6 +12,9 @@ export interface ChoiceBlock {
   question: string;
   multi: boolean;
   options: ChoiceOption[];
+  /** 선택지 없이 적어서 답하는 질문 (`질문(적기):`) — 예시는 hint */
+  write?: boolean;
+  hint?: string;
 }
 export interface ParsedChoices {
   body: string;
@@ -42,21 +45,28 @@ function option(raw: string): ChoiceOption | null {
   return { label: m ? m[1].trim() : l, desc: desc || (m ? m[2].trim() : ""), recommended, other };
 }
 
-function finish(q: { question: string; multi: boolean; options: ChoiceOption[] } | null, out: ChoiceBlock[]) {
-  if (q && q.options.length >= 2) out.push(q);
+function finish(q: ChoiceBlock | null, out: ChoiceBlock[]) {
+  if (q && (q.write || q.options.length >= 2)) out.push(q);
 }
 
 /** ```선택 블록 안: `질문:` 줄마다 새 질문, `- ` 줄은 선택지 */
 function parseFenced(src: string): ChoiceBlock[] {
   const out: ChoiceBlock[] = [];
-  let cur: { question: string; multi: boolean; options: ChoiceOption[] } | null = null;
+  let cur: ChoiceBlock | null = null;
   for (const line of src.split(/\r?\n/)) {
     const l = line.trim();
     if (!l) continue;
-    const head = /^(?:\d+[.)]\s*)?질문\s*(\(여러\s?개\))?\s*[:：]\s*(.+)$/.exec(l);
+    const head = /^(?:\d+[.)]\s*)?질문\s*(\((?:여러\s?개|적기|직접\s?적기)\))?\s*[:：]\s*(.+)$/.exec(l);
     if (head) {
       finish(cur, out);
-      cur = { question: head[2].trim(), multi: !!head[1] || MULTI.test(head[2]), options: [] };
+      const write = !!head[1] && /적기/.test(head[1]);
+      cur = { question: head[2].trim(), multi: !write && (!!head[1] || MULTI.test(head[2])), options: [], write };
+      continue;
+    }
+    if (cur?.write) {
+      // 적기 질문의 다음 줄들은 예시·안내 (예: "- 예: 커피 – 스타벅스, 메가커피")
+      const t = l.replace(/^[-*•]\s*/, "").trim();
+      cur.hint = cur.hint ? `${cur.hint} · ${t}` : t;
       continue;
     }
     const m = /^(?:[-*•]|\d+[.)]|[①-⑩])\s*(.+)$/.exec(l);

@@ -104,3 +104,19 @@ r = parseChoices("Triage: LIGH");
 assert.equal(r.body, "");
 r = parseChoices("앞\nTriage 얘기는 아니에요");
 assert.equal(r.body, "앞\nTriage 얘기는 아니에요");
+// ---- 적기 질문: 선택지 없이 적는 칸만
+{
+  const r = parseChoices("앞\n```선택\n질문(적기): 경쟁사 이름을 적어 주세요\n- 예: 커피 – 스타벅스, 메가커피\n```\n```선택\n질문: 어떤 모양으로 올리나요?\n- 메신저 글 (추천)\n- 문서 파일\n```");
+  assert.equal(r.blocks.length, 2);
+  assert.equal(r.blocks[0].write, true);
+  assert.equal(r.blocks[0].options.length, 0);
+  assert.match(r.blocks[0].hint ?? "", /스타벅스/);
+  assert.equal(r.blocks[1].write, false);
+}
+console.log("choices: write-in ok");
+{
+  const r = parseChoices(readFileSync(new URL("./fixtures/skill-writein.txt", import.meta.url), "utf8"), { loose: true });
+  assert.equal(r.blocks.length, 3);
+  assert.equal(r.blocks.filter((b) => b.write).length, 1);
+}
+console.log("choices: real write-in ok");

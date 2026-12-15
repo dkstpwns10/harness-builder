@@ -25,18 +25,20 @@ export function Choices({ blocks, pending, picked, latest, disabled, onSubmit }:
   const locked = !!picked;
   const inert = locked || !latest || disabled;
   const shown = picked ?? sel;
-  const opts = (b: ChoiceBlock) => (b.options.some((o) => o.other) ? b.options : [...b.options, FREE_OPT]);
-  const otherOn = (bi: number) => (sel[bi] ?? []).some((l) => opts(blocks[bi]).find((o) => o.label === l)?.other);
+  const opts = (b: ChoiceBlock) => (b.write ? [] : b.options.some((o) => o.other) ? b.options : [...b.options, FREE_OPT]);
+  const otherOn = (bi: number) => !!blocks[bi].write || (sel[bi] ?? []).some((l) => opts(blocks[bi]).find((o) => o.label === l)?.other);
 
   const answer = (bi: number, s: Picked = sel) =>
-    (s[bi] ?? [])
+    blocks[bi].write
+      ? (notes[bi] ?? "").trim()
+      : (s[bi] ?? [])
       .map((l) => {
         const o = opts(blocks[bi]).find((x) => x.label === l);
         const note = (notes[bi] ?? "").trim();
         return o?.other ? (l === FREE ? note : `${l}: ${note}`) : l;
       })
       .join(", ");
-  const blockReady = (bi: number) => (sel[bi] ?? []).length > 0 && (!otherOn(bi) || (notes[bi] ?? "").trim().length > 0);
+  const blockReady = (bi: number) => (blocks[bi].write || (sel[bi] ?? []).length > 0) && (!otherOn(bi) || (notes[bi] ?? "").trim().length > 0);
   const ready = blocks.every((_, i) => blockReady(i));
   const doneCount = blocks.filter((_, i) => blockReady(i)).length;
 
@@ -68,6 +70,7 @@ export function Choices({ blocks, pending, picked, latest, disabled, onSubmit }:
             {b.question}
           </legend>
           {b.multi && <p className="choice-hint">여러 개를 고를 수 있어요</p>}
+          {b.write && <p className="choice-hint">적어서 답해요</p>}
           <ul className="choice-list">
             {opts(b).map((o) => {
               const on = (shown[bi] ?? []).includes(o.label);
@@ -100,7 +103,8 @@ export function Choices({ blocks, pending, picked, latest, disabled, onSubmit }:
               className="textarea choice-note"
               aria-label={`${b.question} — 직접 적기`}
               rows={2}
-              autoFocus
+              autoFocus={!b.write}
+              placeholder={b.write && b.hint ? b.hint : undefined}
               value={notes[bi] ?? ""}
               disabled={inert}
               onChange={(e) => setNotes((n) => ({ ...n, [bi]: e.target.value }))}

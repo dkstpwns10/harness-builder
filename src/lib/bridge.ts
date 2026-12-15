@@ -42,6 +42,8 @@ export const harnessGenerate = (dir: string) => call<string>("harness_generate",
 export const ruleRead = (dir: string, name: string) => call<RuleDetail>("project_rule_read", { dir, name }, () => mock.ruleRead(name));
 export const ruleWrite = (dir: string, name: string, body: string) => call<string>("project_rule_write", { dir, name, body }, () => mock.ruleWrite(name, body));
 export const ruleToggle = (dir: string, name: string, on: boolean) => call<string>("project_rule_toggle", { dir, name, on }, () => mock.ruleToggle(name, on));
+/** 바뀐 문서(PDF·엑셀·워드·한글)만 텍스트로 바꾼다 — 폴더를 열 때와 답이 끝날 때 조용히 */
+export const textSync = (dir: string) => call<{ converted: number; total: number; empty: number; failed: number } | null>("text_sync", { dir }, async () => null);
 export const startFacts = (dir: string) => call<Facts>("start_facts", { dir }, () => mock.facts());
 export const startMake = (dir: string, engine: Engine, input: StartInput) => call<StartResult>("start_make", { dir, engine, input }, () => mock.startMake(input));
 export const turnChanges = (dir: string, since: number) => call<Change[]>("turn_changes", { dir, since }, () => mock.changes());

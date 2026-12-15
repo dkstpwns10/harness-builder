@@ -343,7 +343,13 @@ pub async fn start_make(app: tauri::AppHandle, dir: String, engine: String, inpu
         return Err("무슨 일에 쓰는지 한 문장만 적어 주세요.".into());
     }
     let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
-    let facts = facts_text(&folder_facts(Path::new(&dir)));
+    let mut facts = facts_text(&folder_facts(Path::new(&dir)));
+    // 문서 앞부분 (코드가 텍스트로 바꾼 것, 파일 이름 없이) — 이름이 "1.pdf"여도 내용으로 일을 알아듣게
+    crate::harness::text_sync(Path::new(&dir)).await;
+    let peek = crate::harness::text_peek(Path::new(&dir)).await;
+    if !peek.is_empty() {
+        facts.push_str(&format!("\n문서 앞부분 (파일 이름은 숨김):\n{peek}"));
+    }
     let asked = crate::skills::ask_engine(&cache, &engine, START_SYSTEM, &draft_prompt(&input, &facts)).await?;
     let draft = parse_draft(&asked.text)?;
     crate::keep_original_pub(&dir).await;

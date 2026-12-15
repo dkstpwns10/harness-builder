@@ -28,6 +28,35 @@ pub async fn run(dir: &Path, args: &[&str]) -> Result<(bool, String), String> {
     Ok((out.status.success(), text.trim().to_string()))
 }
 
+/// 문서 텍스트 층 (`harness text sync`): 새로 생기거나 바뀐 PDF·엑셀·워드·한글만 바꾼다. 하네스가 없거나 예전 버전이면 None.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Default, Clone)]
+pub struct TextSync {
+    pub converted: u64,
+    pub total: u64,
+    pub empty: u64,
+    pub failed: u64,
+}
+
+pub async fn text_sync(dir: &Path) -> Option<TextSync> {
+    if !installed(dir) {
+        return None;
+    }
+    let (ok, out) = run(dir, &["text", "sync", "--json"]).await.ok()?;
+    if !ok {
+        return None;
+    }
+    serde_json::from_str(out.lines().last()?).ok()
+}
+
+/// 문서 몇 개의 앞부분 (파일 이름 없이): "- 표: 날짜 / 거래처 …" 줄들
+pub async fn text_peek(dir: &Path) -> String {
+    let Ok((true, out)) = run(dir, &["text", "peek", "--max", "5", "--chars", "200", "--json"]).await else { return String::new() };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(out.lines().last().unwrap_or("")) else { return String::new() };
+    v.as_array()
+        .map(|a| a.iter().map(|x| format!("- {}: {}", x["kind"].as_str().unwrap_or(""), x["text"].as_str().unwrap_or("").replace('\t', " | "))).collect::<Vec<_>>().join("\n"))
+        .unwrap_or_default()
+}
+
 pub fn installed(dir: &Path) -> bool {
     dir.join(".harness/harness.toml").is_file()
 }

@@ -13,6 +13,7 @@ import {
   packSet,
   flowCheck,
   flowList,
+  textSync,
   harnessGenerate,
   harnessInstall,
   harnessRules,
@@ -136,7 +137,10 @@ export default function App() {
     setHStatus(null);
     setHRules(null);
     setHFlows(null);
-    if (folder) refreshHarness(folder);
+    if (folder) {
+      refreshHarness(folder);
+      textSync(folder).catch(() => {}); // 문서 텍스트 층: AI가 원본 대신 읽을 글을 미리 (바뀐 것만)
+    }
   }, [folder, refreshHarness]);
 
   useEffect(() => {
@@ -153,6 +157,8 @@ export default function App() {
       if (event.kind === "done" || event.kind === "error") {
         const t = turnsRef.current.find((x) => x.id === id);
         const dir = folderRef.current;
+        // 답에서 새로 생기거나 바뀐 문서도 텍스트로 (다음 답이 원본 대신 읽게)
+        if (dir) textSync(dir).catch(() => {});
         // 흐름 폴더는 사용자 작업 폴더에 있어서, 어떤 답이든 끝나면 단계 상태를 새로 읽는다
         if (dir)
           flowList(dir).then(

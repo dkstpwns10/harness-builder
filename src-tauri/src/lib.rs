@@ -487,6 +487,12 @@ async fn pack_set(dir: String, name: String, on: bool) -> Result<String, String>
     Ok(format!("{out}\n{gen}").trim().to_string())
 }
 
+/// 폴더를 열 때와 답이 끝날 때 앱이 조용히 부른다 (바뀐 문서만 바꾼다)
+#[tauri::command]
+async fn text_sync(dir: String) -> Option<harness::TextSync> {
+    harness::text_sync(Path::new(&dir)).await
+}
+
 #[tauri::command]
 async fn flow_list(dir: String) -> harness::FlowList {
     harness::flow_list(Path::new(&dir)).await
@@ -561,7 +567,7 @@ pub fn run() {
         .manage(TurnControl::default())
         .invoke_handler(tauri::generate_handler![
             detect_clis, inspect_folder, send_message, answer_approval, stop_turn, smoke_config, smoke_report,
-            harness_status, harness_install, harness_trust, harness_rules, pack_list, pack_set, flow_list, flow_check, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
+            harness_status, harness_install, harness_trust, harness_rules, pack_list, pack_set, flow_list, flow_check, text_sync, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
             skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skills_mine, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary, start::start_facts, start::start_make
         ])
         .run(tauri::generate_context!())

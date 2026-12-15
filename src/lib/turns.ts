@@ -1,4 +1,5 @@
 import type { Turn, UiEvent } from "./types";
+import { usagePercent } from "./usage";
 
 /** 화면 이벤트 하나를 턴에 반영한다 (순수 함수). */
 export function applyEvent(t: Turn, e: UiEvent): Turn {
@@ -29,6 +30,7 @@ export function applyEvent(t: Turn, e: UiEvent): Turn {
         ...t,
         status: e.isError ? "error" : "done",
         durationMs: e.durationMs || Date.now() - t.startedAt,
+        usagePct: e.usage ? usagePercent(e.usage, t.engine ?? "claude") : undefined,
         error: e.isError ? e.result : undefined,
         blocks: t.blocks.map((b) => (b.type === "tool" && b.state === "running" ? { ...b, state: "ok" } : b)),
       };

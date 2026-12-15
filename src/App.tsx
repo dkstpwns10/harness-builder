@@ -34,7 +34,8 @@ import {
 import { smokeConfig, smokeWatch } from "./lib/smoke";
 import { applyEvent } from "./lib/turns";
 import { approvalKey, loadPerm, savePerm, type PermLevel } from "./lib/permission";
-import type { CliStatus, FlowList, Engine, FolderInfo, HarnessStatus, InstalledSkill, PackList, RulesView, Turn } from "./lib/types";
+import { formatPercent, usagePercent } from "./lib/usage";
+import type { CliStatus, FlowList, Engine, FolderInfo, HarnessStatus, InstalledSkill, PackList, RulesView, StartResult, Turn } from "./lib/types";
 
 const FOLDER_KEY = "hb.folder";
 const ENGINE_KEY = "hb.engine";
@@ -323,7 +324,32 @@ export default function App() {
     await packSet(folder, "dev", true);
     await refreshHarness(folder);
   };
-  const startInterview = () => sendTry(ko.interview.start);
+  const hasMyRules = !!hRules?.items.some((r) => r.source.startsWith("project ·"));
+  // 내 규칙이 없으면 규칙 화면의 "첫 규칙 만들기"로 (AI 한 번), 있으면 대화로 다듬기
+  const startInterview = () => (hasMyRules ? sendTry(ko.interview.start) : setTab("rules"));
+  const [startNote, setStartNote] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => setStartNote(null), [folder]);
+  const onStartDone = async (r: StartResult, sentence: string, at: number) => {
+    const dir = folder;
+    if (!dir) return;
+    const pct = r.usage ? usagePercent(r.usage, engine) : undefined;
+    const text = r.syncError ? ko.start.syncFailed(r.syncError) : `${ko.start.done(r.rules.length, r.guesses)}${pct ? ` (${ko.usage.label} ${formatPercent(pct)})` : ""}`;
+    setStartNote({ ok: !r.syncError, text });
+    setHistory(
+      upsertHistory(dir, {
+        id: `start-${at}`,
+        prompt: ko.start.historyPrompt(sentence),
+        engine,
+        startedAt: at,
+        seconds: Math.max(1, Math.round((Date.now() - at) / 1000)),
+        status: "done",
+        files: r.rules.map((f) => ({ path: `.harness/project/rules/${f}`, kind: "created" as const })),
+        answer: text,
+        usagePct: pct,
+      }),
+    );
+    await refreshHarness(dir);
+  };
 
   return (
     <div className="app">
@@ -402,6 +428,10 @@ export default function App() {
                 interviewBlocked={interviewBlocked}
                 onInterview={startInterview}
                 onTest={() => sendTry(ko.interview.test)}
+                folder={folder}
+                engine={engine}
+                onStartDone={onStartDone}
+                startNote={startNote}
                 onReadRule={(name) => ruleRead(folder ?? "", name)}
                 onSaveRule={async (name, body) => {
                   if (!folder) return;

@@ -1092,7 +1092,16 @@ pub async fn skill_check_update(app: tauri::AppHandle, dir: String, name: String
 /// 선택된 엔진의 CLI를 도구 없이 한 번 실행해 답 글을 받는다. 빈 임시 폴더에서 실행해 프로젝트 파일에 닿지 않는다.
 /// Claude: `claude -p --output-format json --tools "" --no-session-persistence` (도구 전부 끔, 프롬프트는 stdin)
 /// Codex: `codex exec --json --sandbox read-only --skip-git-repo-check --ephemeral`
-async fn ask_engine(cache: &Path, engine: &str, prompt: &str) -> Result<String, String> {
+/// 한 번 묻고 답 글과 사용량을 받는다. 도구 없이, 짧은 시스템 안내만 붙여 가볍게 부른다
+/// (Claude는 기본 안내문·설정·CLAUDE.md를 읽지 않아 고정 비용이 한 턴의 수십 분의 일).
+pub(crate) struct Asked {
+    pub text: String,
+    pub usage: Option<crate::stream::Usage>,
+}
+
+pub(crate) const ASK_SYSTEM: &str = "너는 비개발자를 돕는 도우미다. 쉬운 한국어로 쓰고, 요청한 형식(JSON)만 답한다. 도구는 쓰지 않는다.";
+
+pub(crate) async fn ask_engine(cache: &Path, engine: &str, system: &str, prompt: &str) -> Result<Asked, String> {
     use tokio::io::AsyncWriteExt;
     use tokio::process::Command;
     let scratch = cache.join("ai-scratch");
@@ -1107,10 +1116,10 @@ async fn ask_engine(cache: &Path, engine: &str, prompt: &str) -> Result<String, 
     crate::proc::quiet(&mut cmd);
     // 프롬프트는 명령줄이 아니라 표준 입력으로 넘긴다 (길이·특수문자 제한을 피한다)
     match engine {
-        "codex" => cmd.args(["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "-"]),
+        "codex" => cmd.args(["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "-c"]).arg(format!("developer_instructions={}", serde_json::to_string(system).unwrap_or_default())).arg("-"),
         // plan = 읽기 전용 승인 모드 (파일을 바꾸지 않는다)
         "gemini" => cmd.args(["-p", "", "--output-format", "stream-json", "--approval-mode", "plan"]),
-        _ => cmd.args(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence"]),
+        _ => cmd.args(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--setting-sources", "", "--system-prompt", system]),
     };
     cmd.current_dir(&scratch).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
     let mut child = cmd.spawn().map_err(|e| format!("{label}를 실행하지 못했어요: {e}"))?;
@@ -1128,8 +1137,13 @@ async fn ask_engine(cache: &Path, engine: &str, prompt: &str) -> Result<String, 
         "gemini" => gemini_answer(&stdout),
         _ => claude_answer(&stdout),
     };
+    let usage = match engine {
+        "codex" => stdout.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).filter(|v| v["type"] == "turn.completed").last().and_then(|v| crate::stream::codex_usage(&v)),
+        "gemini" => None,
+        _ => serde_json::from_str::<serde_json::Value>(stdout.trim()).ok().and_then(|v| crate::stream::claude_usage(&v)),
+    };
     match text {
-        Some(t) if !t.trim().is_empty() => Ok(t),
+        Some(t) if !t.trim().is_empty() => Ok(Asked { text: t, usage }),
         _ => Err(format!("{label}가 답을 주지 못했어요. 로그인 상태를 확인하고 다시 해 주세요.")),
     }
 }
@@ -1235,7 +1249,7 @@ pub async fn skills_recommend(app: tauri::AppHandle, dir: String, engine: String
         clip(&project, 6000),
         list
     );
-    let text = ask_engine(&cache, &engine, &prompt).await?;
+    let text = ask_engine(&cache, &engine, ASK_SYSTEM, &prompt).await?.text;
     let v = extract_json(&text, '[', ']').ok_or("추천 답을 읽지 못했어요. 한 번 더 눌러 주세요.")?;
     let recs = clean_recommendations(&v, &known);
     if recs.is_empty() {
@@ -1267,7 +1281,7 @@ pub async fn skill_ai_summary(app: tauri::AppHandle, source: String, path: Strin
         checks,
         md
     );
-    let text = ask_engine(&cache, &engine, &prompt).await?;
+    let text = ask_engine(&cache, &engine, ASK_SYSTEM, &prompt).await?.text;
     let v = extract_json(&text, '{', '}').ok_or("요약 답을 읽지 못했어요. 다시 눌러 주세요.")?;
     let g = |k: &str| v[k].as_str().unwrap_or("").trim().to_string();
     let r = AiSummary { does: g("does"), runs: g("runs"), careful: g("careful") };

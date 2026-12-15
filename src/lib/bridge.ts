@@ -2,7 +2,7 @@ import sampleClaude from "./fixtures/interview-claude.txt?raw";
 import sampleLoose from "./fixtures/interview-loose.txt?raw";
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
 import { ko } from "../i18n/ko";
-import type { Change, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, MineSkill, PackList, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent } from "./types";
+import type { Change, Facts, StartInput, StartResult, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, MineSkill, PackList, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -42,6 +42,8 @@ export const harnessGenerate = (dir: string) => call<string>("harness_generate",
 export const ruleRead = (dir: string, name: string) => call<RuleDetail>("project_rule_read", { dir, name }, () => mock.ruleRead(name));
 export const ruleWrite = (dir: string, name: string, body: string) => call<string>("project_rule_write", { dir, name, body }, () => mock.ruleWrite(name, body));
 export const ruleToggle = (dir: string, name: string, on: boolean) => call<string>("project_rule_toggle", { dir, name, on }, () => mock.ruleToggle(name, on));
+export const startFacts = (dir: string) => call<Facts>("start_facts", { dir }, () => mock.facts());
+export const startMake = (dir: string, engine: Engine, input: StartInput) => call<StartResult>("start_make", { dir, engine, input }, () => mock.startMake(input));
 export const turnChanges = (dir: string, since: number) => call<Change[]>("turn_changes", { dir, since }, () => mock.changes());
 export const undoTurn = (dir: string, since: number) => call<string>("undo_turn", { dir, since }, () => mock.undo());
 
@@ -136,7 +138,24 @@ const mock = {
   ruleFiles: {
     "names.md": { body: "# 거래처 이름은 거래처 목록을 따른다\n\n- **한빛상사**, **누리물산**처럼 거래처목록.xlsx에 적힌 이름만 쓴다.\n- 목록에 없는 곳이 나오면 먼저 물어본다.", off: false, when: "보고서 폴더 안 파일을 다룰 때" },
     "old-reports.md": { body: "# 보낸 보고서는 허락 없이 고치지 않는다\n\n- 이미 보낸 파일은 고치기 전에 먼저 묻는다.", off: true, when: "항상 읽혀요" },
-  } as Record<string, { body: string; off: boolean; when: string }>,
+  } as Record<string, { body: string; off: boolean; when: string; guess?: boolean }>,
+  async facts(): Promise<Facts> {
+    await wait(200);
+    if (params.get("facts") === "empty") return { total: 0, kinds: [], recent: [], dirs: [], truncated: false };
+    return { total: 148, kinds: [{ kind: "표", count: 61 }, { kind: "PDF", count: 40 }, { kind: "문서", count: 22 }, { kind: "이미지", count: 19 }, { kind: "기타", count: 6 }], recent: ["정산/12월.xlsx"], dirs: ["정산", "영수증"], truncated: false };
+  },
+  async startMake(input: StartInput): Promise<StartResult> {
+    await wait(1800);
+    if (params.get("start") === "fail") throw "AI 답에서 규칙 초안을 읽지 못했어요. 다시 해 주세요.";
+    this.ruleFiles = {
+      "keep-original.md": { body: "**원본 보존**: 원본 파일은 고치지 않고 사본에서 작업한다.", off: false, when: "항상 읽혀요" },
+      "check-totals.md": { body: "**합계 대조**: 표를 만든 뒤 합계와 건수를 원본과 맞춰 보고 결과를 한 줄로 알린다.", off: false, when: "정산/** 을 다룰 때" },
+      "vat-unit.md": { body: "**단위 밝히기**: 금액마다 단위(원/천원)와 부가세 포함 여부를 적는다.", off: false, when: "항상 읽혀요", guess: true },
+      "date-basis.md": { body: "**날짜 기준 통일**: 발행일과 입금일 중 하나로 맞추고 어느 쪽인지 적는다.", off: false, when: "항상 읽혀요", guess: true },
+    };
+    this.hasRules = true;
+    return { rules: Object.keys(this.ruleFiles), guesses: 2, name: input.sentence.slice(0, 20), usage: { input: 2400, output: 900, cacheRead: 0, cacheWrite: 0, costUsd: 0.05 }, syncError: null };
+  },
   async ruleRead(name: string): Promise<RuleDetail> {
     const f = this.ruleFiles[name];
     if (!f || /[\\/]|\.\./.test(name)) throw "그 규칙 파일을 찾지 못했어요.";
@@ -155,11 +174,11 @@ const mock = {
     return "HARNESS GENERATE: 반영했습니다.";
   },
   async rules(): Promise<RulesView> {
-    const title = (b: string) => b.split("\n")[0].replace(/^#+\s*/, "");
+    const title = (b: string) => /^\*\*(.+?)\*\*/.exec(b)?.[1] ?? b.split("\n")[0].replace(/^#+\s*/, "");
     const mine: RuleItem[] = this.hasRules
       ? Object.entries(this.ruleFiles).map(([file, f]) => ({
           level: "C" as const, title: title(f.body), detail: f.when === "항상 읽혀요" ? "" : f.when,
-          source: `project · ${file.replace(/\.md$/, "")}`, file, off: f.off, when: f.when,
+          source: `project · ${file.replace(/\.md$/, "")}`, file, off: f.off, when: f.when, guess: f.guess,
         }))
       : [];
     const base = await this.rulesBase();
@@ -229,7 +248,7 @@ const mock = {
       : `정리 방식은 취향에 따라 달라서 먼저 여쭤볼게요.\n\n${/둘|두 개/.test(prompt) ? two : one}`;
     [...text].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: "msg_mock_c", text: ch }, 600 + i * 6));
     const end = 600 + text.length * 6 + 200;
-    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: end, sessionId: "mock-session" }, end);
+    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: end, sessionId: "mock-session", usage: { input: 6, output: 420, cacheRead: 30000, cacheWrite: 9000, costUsd: 0.21 } }, end);
     return this.installed ? Math.floor(Date.now() / 1000) : 0;
   },
   /** 승인 카드 시험: "웹"이 들어간 요청이면 웹 페이지 읽기 승인을 묻고, 답에 따라 이어간다 */
@@ -254,7 +273,7 @@ const mock = {
     const at = allow ? 900 : 200;
     [...text].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: "msg_mock_a2", text: ch }, at + i * 10));
     const end = at + text.length * 10 + 200;
-    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: end + 1000, sessionId: "mock-session" }, end);
+    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: end + 1000, sessionId: "mock-session", usage: { input: 6, output: 420, cacheRead: 30000, cacheWrite: 9000, costUsd: 0.21 } }, end);
   },
   async send(turnId: string, prompt: string, engine: Engine, permission = ""): Promise<number> {
     this.interviewTurn = prompt.startsWith(ko.interview.start);
@@ -275,7 +294,7 @@ const mock = {
       "맞춤법 일곱 군데를 고쳤어요. '됬다'를 '됐다'로, '할수있다'를 '할 수 있다'로 바로잡는 식이에요. 문장 순서나 표현은 건드리지 않았어요.\n\n거래처 이름 '한빛상사'가 표에서 '한빛산사'로 한 번 다르게 적혀 있었는데, 오타 같지만 원본 자료를 확인하지 못해서 그대로 두었어요.";
     [...second].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: m2, text: ch }, 3000 + i * 18));
     const end = 3000 + second.length * 18 + 300;
-    this.emit(turnId, { kind: "done", isError: false, result: second, durationMs: end, sessionId: "mock-session" }, end);
+    this.emit(turnId, { kind: "done", isError: false, result: second, durationMs: end, sessionId: "mock-session", usage: { input: 6, output: 420, cacheRead: 30000, cacheWrite: 9000, costUsd: 0.21 } }, end);
     return this.installed ? Math.floor(Date.now() / 1000) : 0;
   },
   /** Codex는 글자가 흘러 들어오지 않고 한 문단씩 완성되어 온다 (실제 출력 모양) */
@@ -286,7 +305,7 @@ const mock = {
     this.emit(turnId, { kind: "toolResult", id: "c1", isError: false, summary: "" }, 1900);
     const text = "맞춤법 일곱 군데를 고쳤어요. 문장 순서나 표현은 건드리지 않았어요.";
     this.emit(turnId, { kind: "textBlock", messageId: "item_2", text }, 2300);
-    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: 0, sessionId: "mock-codex-thread" }, 2500);
+    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: 0, sessionId: "mock-codex-thread", usage: { input: 9000, output: 300, cacheRead: 20000, cacheWrite: 0, costUsd: null } }, 2500);
     return this.installed ? Math.floor(Date.now() / 1000) : 0;
   },
   /** Gemini는 글자가 조각으로 흘러 들어오고, 도구 뒤에 이어지는 글은 새 블록이다 (실제 stream-json 모양) */
@@ -299,7 +318,7 @@ const mock = {
     const text = "맞춤법 일곱 군데를 고쳤어요. 문장 순서나 표현은 건드리지 않았어요.";
     [...text].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: "gemini-1", text: ch }, 2300 + i * 18));
     const end = 2300 + text.length * 18 + 300;
-    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: end, sessionId: "mock-gemini-session" }, end);
+    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: end, sessionId: "mock-gemini-session", usage: null }, end);
     return this.installed ? Math.floor(Date.now() / 1000) : 0;
   },
   async stop() {

@@ -20,9 +20,43 @@ pub enum UiEvent {
     /// 승인 요청: Claude Code가 이 도구를 써도 되는지 묻는다 (답할 때까지 AI는 기다린다)
     Approval { request_id: String, tool_name: String, summary: String, path: Option<String>, description: Option<String>, input: Value },
     /// 턴 끝
-    Done { is_error: bool, result: String, duration_ms: u64, session_id: String },
+    Done { is_error: bool, result: String, duration_ms: u64, session_id: String, usage: Option<Usage> },
     /// 실행 실패 (CLI 없음, 비정상 종료 등)
     Error { message: String },
+}
+
+/// 한 턴에 쓴 양. 비용(cost_usd)은 Claude만 알려 준다.
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Usage {
+    pub input: u64,
+    pub output: u64,
+    pub cache_read: u64,
+    pub cache_write: u64,
+    pub cost_usd: Option<f64>,
+}
+
+fn n(v: &Value, k: &str) -> u64 {
+    v.get(k).and_then(Value::as_u64).unwrap_or(0)
+}
+
+/// Claude `result`의 usage·total_cost_usd
+pub(crate) fn claude_usage(v: &Value) -> Option<Usage> {
+    let u = v.get("usage")?;
+    Some(Usage {
+        input: n(u, "input_tokens"),
+        output: n(u, "output_tokens"),
+        cache_read: n(u, "cache_read_input_tokens"),
+        cache_write: n(u, "cache_creation_input_tokens"),
+        cost_usd: v.get("total_cost_usd").and_then(Value::as_f64),
+    })
+}
+
+/// Codex `turn.completed`의 usage (input_tokens 안에 cached_input_tokens가 들어 있다)
+pub(crate) fn codex_usage(v: &Value) -> Option<Usage> {
+    let u = v.get("usage")?;
+    let cached = n(u, "cached_input_tokens");
+    Some(Usage { input: n(u, "input_tokens").saturating_sub(cached), output: n(u, "output_tokens"), cache_read: cached, cache_write: 0, cost_usd: None })
 }
 
 #[derive(Default)]
@@ -137,6 +171,7 @@ impl Parser {
                 result: s(&v, "result"),
                 duration_ms: v.get("duration_ms").and_then(Value::as_u64).unwrap_or(0),
                 session_id: s(&v, "session_id"),
+                usage: claude_usage(&v),
             }],
             _ => vec![],
         }
@@ -225,8 +260,8 @@ impl CodexParser {
                 }
                 out
             }
-            "turn.completed" => vec![UiEvent::Done { is_error: false, result: self.last_text.clone(), duration_ms: 0, session_id: self.thread_id.clone() }],
-            "turn.failed" => vec![UiEvent::Done { is_error: true, result: s(&v["error"], "message"), duration_ms: 0, session_id: self.thread_id.clone() }],
+            "turn.completed" => vec![UiEvent::Done { is_error: false, result: self.last_text.clone(), duration_ms: 0, session_id: self.thread_id.clone(), usage: codex_usage(&v) }],
+            "turn.failed" => vec![UiEvent::Done { is_error: true, result: s(&v["error"], "message"), duration_ms: 0, session_id: self.thread_id.clone(), usage: None }],
             _ => vec![],
         }
     }
@@ -300,7 +335,7 @@ impl GeminiParser {
                 let failed = s(&v, "status") == "error";
                 let msg = s(&v["error"], "message");
                 let result = if failed { if msg.is_empty() { self.last_error.clone() } else { msg } } else { self.text.clone() };
-                vec![UiEvent::Done { is_error: failed, result, duration_ms: v["stats"].get("duration_ms").and_then(Value::as_u64).unwrap_or(0), session_id: self.session_id.clone() }]
+                vec![UiEvent::Done { is_error: failed, result, duration_ms: v["stats"].get("duration_ms").and_then(Value::as_u64).unwrap_or(0), session_id: self.session_id.clone(), usage: None }]
             }
             _ => vec![],
         }
@@ -329,6 +364,9 @@ mod tests {
         assert!(!tool.2.is_empty());
         assert!(ev.iter().any(|e| matches!(e, UiEvent::ToolResult { id, is_error: false, .. } if *id == tool.0)));
         assert!(matches!(ev.last().unwrap(), UiEvent::Done { is_error: false, duration_ms, .. } if *duration_ms > 0));
+        let UiEvent::Done { usage: Some(u), .. } = ev.last().unwrap() else { panic!("사용량이 있어야 한다") };
+        assert_eq!((u.input, u.output, u.cache_read, u.cache_write), (4, 177, 35098, 12178));
+        assert!((u.cost_usd.unwrap() - 0.1079996).abs() < 1e-9);
     }
 
     #[test]
@@ -389,6 +427,8 @@ mod tests {
         assert!(ev.iter().any(|e| matches!(e, UiEvent::TextBlock { text, .. } if text.contains("hello.txt"))));
         let dones: Vec<_> = ev.iter().filter(|e| matches!(e, UiEvent::Done { is_error: false, .. })).collect();
         assert_eq!(dones.len(), 2);
+        let UiEvent::Done { usage: Some(u), .. } = dones[0] else { panic!("사용량이 있어야 한다") };
+        assert_eq!((u.input, u.cache_read, u.output, u.cost_usd), (27564 - 10752, 10752, 98, None));
         // 도구 사용마다 결과가 하나씩
         let uses = ev.iter().filter(|e| matches!(e, UiEvent::ToolUse { .. })).count();
         let results = ev.iter().filter(|e| matches!(e, UiEvent::ToolResult { .. })).count();
@@ -421,7 +461,7 @@ mod tests {
         let uses = ev.iter().filter(|e| matches!(e, UiEvent::ToolUse { .. })).count();
         let results = ev.iter().filter(|e| matches!(e, UiEvent::ToolResult { .. })).count();
         assert_eq!(uses, results);
-        assert!(matches!(ev.last().unwrap(), UiEvent::Done { is_error: false, duration_ms: 4210, result, session_id } if result.ends_with("hello.txt") && session_id == "6f2c1d0e-0000-4000-8000-000000000001"));
+        assert!(matches!(ev.last().unwrap(), UiEvent::Done { is_error: false, duration_ms: 4210, result, session_id, .. } if result.ends_with("hello.txt") && session_id == "6f2c1d0e-0000-4000-8000-000000000001"));
     }
 
     #[test]

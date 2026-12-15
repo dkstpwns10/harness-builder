@@ -284,6 +284,8 @@ pub struct RuleItem {
     pub off: bool,
     /// 언제 읽히는지 쉬운 말 (규칙 파일만)
     pub when: String,
+    /// 첫 규칙 만들기에서 AI가 짐작으로 더한 규칙 (frontmatter `guess: true`)
+    pub guess: bool,
 }
 
 #[derive(Serialize)]
@@ -358,23 +360,23 @@ pub fn rules(dir: &Path) -> RulesView {
         if p.get("decision").and_then(|v| v.as_str()) == Some("deny") && on(pack) {
             let cmd = p.get("command").and_then(|v| v.as_str()).unwrap_or("").replace(['{', '}'], "").replace('|', " / ");
             let why = p.get("reason").and_then(|v| v.as_str()).unwrap_or("");
-            items.push(RuleItem { level: "A".into(), title: format!("명령 금지: {cmd}"), detail: why.into(), source: format!("harness.toml · {pack}"), file: String::new(), off: false, when: String::new() });
+            items.push(RuleItem { level: "A".into(), title: format!("명령 금지: {cmd}"), detail: why.into(), source: format!("harness.toml · {pack}"), file: String::new(), off: false, when: String::new(), guess: false });
         }
     }
     if def.get("files").and_then(|v| v.as_array()).map(|a| !a.is_empty()).unwrap_or(false) {
-        items.push(RuleItem { level: "A".into(), title: "비밀 파일 읽기·수정 금지".into(), detail: ".env, 키 파일 (Claude Code)".into(), source: "harness.toml · core".into(), file: String::new(), off: false, when: String::new() });
+        items.push(RuleItem { level: "A".into(), title: "비밀 파일 읽기·수정 금지".into(), detail: ".env, 키 파일 (Claude Code)".into(), source: "harness.toml · core".into(), file: String::new(), off: false, when: String::new(), guess: false });
     }
 
     // B: 하네스 hook·도구가 막거나 보관하는 것
     let safety = |k: &str| def.get("safety").and_then(|s| s.get(k)).and_then(|v| v.as_bool()).unwrap_or(true);
     if safety("backup") {
-        items.push(RuleItem { level: "B".into(), title: "고치기 전 원본 보관".into(), detail: "AI가 파일을 고치거나 지우기 전 내용을 보관해, 답마다 되돌릴 수 있어요".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new() });
+        items.push(RuleItem { level: "B".into(), title: "고치기 전 원본 보관".into(), detail: "AI가 파일을 고치거나 지우기 전 내용을 보관해, 답마다 되돌릴 수 있어요".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new(), guess: false });
     }
     if safety("workspace_only") {
-        items.push(RuleItem { level: "B".into(), title: "작업 폴더 밖 수정 막기".into(), detail: "이 폴더 밖의 파일은 고치지 못하게 해요".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new() });
+        items.push(RuleItem { level: "B".into(), title: "작업 폴더 밖 수정 막기".into(), detail: "이 폴더 밖의 파일은 고치지 못하게 해요".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new(), guess: false });
     }
-    items.push(RuleItem { level: "B".into(), title: "되돌릴 수 없는 명령 막기".into(), detail: "통째 삭제, 이력 지우기, 비밀 정보 출력 같은 명령".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new() });
-    items.push(RuleItem { level: "B".into(), title: "하네스 규칙 파일 보호".into(), detail: "AI가 스스로 규칙을 고치지 못하게 해요".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new() });
+    items.push(RuleItem { level: "B".into(), title: "되돌릴 수 없는 명령 막기".into(), detail: "통째 삭제, 이력 지우기, 비밀 정보 출력 같은 명령".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new(), guess: false });
+    items.push(RuleItem { level: "B".into(), title: "하네스 규칙 파일 보호".into(), detail: "AI가 스스로 규칙을 고치지 못하게 해요".into(), source: "하네스 안전망".into(), file: String::new(), off: false, when: String::new(), guess: false });
 
     // 규칙 파일: always/paths/on-demand = C(지침), when = B(조건일 때 하네스가 넣음)
     let mut dirs: Vec<(String, PathBuf, bool)> = packs.iter().map(|p| (p.clone(), dir.join(".harness/rules").join(p), false)).collect();
@@ -407,7 +409,7 @@ pub fn rules(dir: &Path) -> RulesView {
             let when_text = if load == "paths" || load == "on-demand" || load == "when" { when.clone() } else { "항상 읽혀요".to_string() };
             let detail = if when.is_empty() { clip(&rest, 90) } else { when };
             let file = if pack == "project" { f.file_name().unwrap_or_default().to_string_lossy().into_owned() } else { String::new() };
-            items.push(RuleItem { level: level.into(), title, detail, source: format!("{pack} · {}", f.file_stem().unwrap_or_default().to_string_lossy()), file, off, when: when_text });
+            items.push(RuleItem { level: level.into(), title, detail, source: format!("{pack} · {}", f.file_stem().unwrap_or_default().to_string_lossy()), file, off, when: when_text, guess: get("guess") == "true" });
         }
     }
     RulesView { packs, items }

@@ -5,6 +5,7 @@ import type { Block, CliStatus, Engine, FlowList, Turn } from "../lib/types";
 import { Avatar } from "./Avatar";
 import { Home, RecentSide, buildTodo } from "./OrdersHome";
 import { Choices, type Picked } from "./Choices";
+import { formatPercent } from "../lib/usage";
 import { parseChoices } from "../lib/choices";
 import { IconSend, IconStop } from "./Icons";
 import { ApprovalCard, PermMenu, type Decide } from "./Permission";
@@ -156,6 +157,11 @@ function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff,
                 <span>{ko.ledger.changedFiles(0)}</span>
               )}
               {t.durationMs != null && <span className="num">{ko.ledger.tookShort(Math.max(1, Math.round(t.durationMs / 1000)))}</span>}
+              {!!t.usagePct && (
+                <span className="num close-usage" title={ko.usage.hint}>
+                  {ko.usage.label} {formatPercent(t.usagePct)}
+                </span>
+              )}
               {approved + denied > 0 && (
                 <span className="ask-count num">{[approved > 0 && ko.approval.countApproved(approved), denied > 0 && ko.approval.countDenied(denied)].filter(Boolean).join(" · ")}</span>
               )}

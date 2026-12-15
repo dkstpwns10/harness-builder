@@ -4,6 +4,7 @@ pub mod cli;
 pub mod harness;
 pub mod proc;
 pub mod skills;
+pub mod start;
 pub mod stream;
 
 use serde::Serialize;
@@ -99,7 +100,7 @@ fn inspect_folder(dir: String) -> FolderInfo {
 pub const CHOICE_GUIDE: &str = "사용자가 직접 골라야 하는 갈림길일 때만, 답 맨 끝에 아래 형식의 블록을 쓴다. 고를 필요 없는 일에는 쓰지 않는다.\n```선택\n질문: 보고서 표는 어떤 순서로 정리할까요?\n- 거래처 이름순 (추천) | 찾기 쉬워요\n- 매출 많은 순 | 중요한 곳이 먼저 보여요\n```\n규칙: 펜스 언어는 선택, 첫 줄은 `질문:`(여러 개 고르게 하려면 `질문(여러 개):`), 선택지는 `- 라벨 | 설명` 2~4개(설명은 생략 가능). 추천은 하나에만 라벨 끝에 `(추천)`. 질문을 여러 개 하면 모든 질문을 빠짐없이 각각 블록으로 쓴다(질문마다 블록 하나). 본문에는 질문이나 선택지를 번호 목록으로 따로 쓰지 않는다. '기타'·'직접 입력' 선택지는 넣지 않는다 — 앱이 적는 칸을 따로 준다. 고를 수 없고 적어서 답해야 하는 질문(이름·숫자·주소 등)도 본문에 쓰지 말고 블록으로: 첫 줄 `질문(적기): 경쟁사 이름을 적어 주세요`, 다음 줄 `- 예: 커피 – 스타벅스, 메가커피`(예시 한 줄, 생략 가능). 블록 뒤에는 아무것도 쓰지 않는다.";
 
 /// 앱 안에서 대화 중임을 알리는 안내: 한국어만, 터미널 명령 금지, Triage 줄 금지.
-pub const APP_GUIDE: &str = "너는 지금 하네스 앱 안에서 비개발자 사용자와 대화 중이다. ① 중간 진행 문장을 포함해 모든 글을 한국어로 쓴다. ② 규칙이나 스킬을 바꾸면 앱이 답이 끝난 뒤 자동으로 반영(generate·sync)한다. 사용자에게 터미널 명령을 실행하라고 시키지 말고, 필요하면 \"앱이 바로 반영해요\"라고만 말한다. ③ \"Triage: …\" 줄은 쓰지 않는다. 등급 판단은 속으로만 한다.";
+pub const APP_GUIDE: &str = "너는 지금 하네스 앱 안에서 비개발자 사용자와 대화 중이다. ① 중간 진행 문장을 포함해 모든 글을 한국어로 쓴다. ② 규칙이나 스킬을 바꾸면 앱이 답이 끝난 뒤 자동으로 반영(generate·sync)한다. 사용자에게 터미널 명령을 실행하라고 시키지 말고, 필요하면 \"앱이 바로 반영해요\"라고만 말한다. ③ \"Triage: …\" 줄은 쓰지 않는다. 등급 판단은 속으로만 한다. ④ 사용량을 아낀다: 끝나면 한 일과 결과만 두세 줄로 쓴다. 바뀐 파일 목록과 점검 결과는 앱이 보여 주니 되풀이하지 않는다. 같은 파일을 다시 읽지 않는다.";
 
 /// 엔진에 붙이는 앱 안내 전체 (앱 안내 + 선택 블록 형식).
 pub fn app_instructions(asks: bool) -> String {
@@ -556,7 +557,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             detect_clis, inspect_folder, send_message, answer_approval, stop_turn, smoke_config, smoke_report,
             harness_status, harness_install, harness_trust, harness_rules, pack_list, pack_set, flow_list, flow_check, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
-            skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skills_mine, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary
+            skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skills_mine, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary, start::start_facts, start::start_make
         ])
         .run(tauri::generate_context!())
         .expect("하네스 빌더를 시작하지 못했습니다");

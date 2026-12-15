@@ -18,6 +18,8 @@ export interface HistoryEntry {
   /** 승인 카드에서 허용·거절한 수 (없으면 0) */
   approved?: number;
   denied?: number;
+  /** 5시간 한도 대비 어림 % */
+  usagePct?: number;
 }
 
 const KEY = (folder: string) => `hb.history.${folder}`;
@@ -68,6 +70,7 @@ export function entryOf(t: Turn, folder: string): HistoryEntry | null {
     answer: text.slice(0, 300),
     approved: t.blocks.filter((b) => b.type === "approval" && b.state !== "pending" && b.state !== "denied").length,
     denied: t.blocks.filter((b) => b.type === "approval" && b.state === "denied").length,
+    usagePct: t.usagePct,
   };
 }
 
@@ -107,6 +110,7 @@ export function seedHistory(folder: string | null) {
       engine: engines[i % 2],
       startedAt: now - Math.floor(i / 5) * day - (i % 5) * 3600000 * 1.7 - 600000,
       seconds: 12 + ((i * 7) % 90),
+      usagePct: 0.4 + ((i * 3) % 7) * 0.3,
       status,
       files: files.map((path, j) => ({ path, kind: (j === 0 && i % 3 === 0 ? "created" : "modified") as HistoryFile["kind"] })),
       answer,

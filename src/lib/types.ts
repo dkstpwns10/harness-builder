@@ -15,6 +15,15 @@ export interface FolderInfo {
   harnessVersion: string | null;
 }
 
+/** 한 턴에 쓴 양 (백엔드 stream.rs 의 Usage). 비용은 Claude만 */
+export interface Usage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  costUsd: number | null;
+}
+
 /** 백엔드 stream.rs 의 UiEvent 와 같은 모양 */
 export type UiEvent =
   | { kind: "session"; sessionId: string; model: string }
@@ -23,7 +32,7 @@ export type UiEvent =
   | { kind: "toolUse"; id: string; name: string; summary: string; path: string | null }
   | { kind: "toolResult"; id: string; isError: boolean; summary: string }
   | { kind: "approval"; requestId: string; toolName: string; summary: string; path: string | null; description: string | null; input: unknown }
-  | { kind: "done"; isError: boolean; result: string; durationMs: number; sessionId: string }
+  | { kind: "done"; isError: boolean; result: string; durationMs: number; sessionId: string; usage: Usage | null }
   | { kind: "error"; message: string };
 
 export interface TurnEvent {
@@ -57,6 +66,8 @@ export interface RuleItem {
   off: boolean;
   /** 언제 읽히는지 (규칙 파일만) */
   when: string;
+  /** 첫 규칙 만들기에서 AI가 짐작으로 더한 규칙 */
+  guess?: boolean;
 }
 
 export interface RuleDetail {
@@ -139,6 +150,8 @@ export interface Turn {
   status: "running" | "done" | "error" | "stopped";
   blocks: Block[];
   durationMs?: number;
+  /** 5시간 한도 대비 어림 % (끝난 턴만) */
+  usagePct?: number;
   error?: string;
 }
 
@@ -220,4 +233,29 @@ export interface SkillAiSummary {
 export interface SkillUpdateCheck {
   hasUpdate: boolean;
   commit: string;
+}
+
+// ---------------------------------------------------------------- 첫 규칙 만들기 (백엔드 start.rs)
+export interface Facts {
+  total: number;
+  kinds: { kind: string; count: number }[];
+  recent: string[];
+  dirs: string[];
+  truncated: boolean;
+}
+export interface StartInput {
+  sentence: string;
+  outputs: string[];
+  donts: string[];
+  checks: string[];
+  autonomy: string;
+  field: string;
+  fieldHint: string;
+}
+export interface StartResult {
+  rules: string[];
+  guesses: number;
+  name: string;
+  usage: Usage | null;
+  syncError: string | null;
 }

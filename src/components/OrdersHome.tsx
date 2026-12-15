@@ -3,6 +3,7 @@ import { ko } from "../i18n/ko";
 import type { HistoryEntry } from "../lib/history";
 import type { FlowList } from "../lib/types";
 import { Avatar } from "./Avatar";
+import { formatPercent } from "../lib/usage";
 
 const H = ko.ledger.home;
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit", hour12: true });
@@ -135,6 +136,7 @@ export function Home({ folder, history, todo, running, onFill, onSend, onGoHarne
   const list = [...history].sort((a, b) => b.startedAt - a.startedAt);
   const today = list.filter((e) => dayStart(e.startedAt) === dayStart(now));
   const filesToday = today.reduce((n, e) => n + e.files.length, 0);
+  const usageToday = today.reduce((n, e) => n + (e.usagePct ?? 0), 0);
   const name = folder ? (folder.split(/[\\/]/).filter(Boolean).pop() ?? folder) : "";
   const first = list.length === 0;
   const groups: { label: string; items: HistoryEntry[] }[] = [];
@@ -153,6 +155,14 @@ export function Home({ folder, history, todo, running, onFill, onSend, onGoHarne
         {!first && (
           <p className="home-sum muted">
             {name} · {H.todayDone} <b className="num">{today.filter((e) => e.status === "done").length}</b> · {H.changedFilesLabel} <b className="num">{filesToday}</b>
+            {usageToday > 0 && (
+              <>
+                {" · "}
+                <span title={ko.usage.hint}>
+                  {ko.usage.today} <b className="num">{formatPercent(usageToday)}</b>
+                </span>
+              </>
+            )}
           </p>
         )}
       </header>

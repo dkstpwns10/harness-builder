@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ko } from "../i18n/ko";
 import "../styles/harness.css";
-import type { HarnessStatus, RuleDetail, PackList, RuleItem, RulesView } from "../lib/types";
+import type { Engine, HarnessStatus, RuleDetail, PackList, RuleItem, RulesView, StartResult } from "../lib/types";
+import { StartForm } from "./StartForm";
 
 interface Props {
   status: HarnessStatus | null;
@@ -15,6 +16,12 @@ interface Props {
   onReadRule: (file: string) => Promise<RuleDetail>;
   onSaveRule: (file: string, body: string) => Promise<void>;
   onToggleRule: (file: string, on: boolean) => Promise<void>;
+  /** 첫 규칙 만들기 (내 규칙이 아직 없을 때 화면에 바로 보인다) */
+  folder: string | null;
+  engine: Engine;
+  onStartDone: (r: StartResult, sentence: string, startedAt: number) => Promise<void>;
+  /** 첫 규칙 만들기 결과 한 줄 */
+  startNote: { ok: boolean; text: string } | null;
 }
 
 function Inline({ text }: { text: string }) {
@@ -88,7 +95,10 @@ function MyRuleCard({ r, onRead, onSave, onToggle }: { r: RuleItem; onRead: Prop
   return (
     <li className={`hx-rule${open ? " is-open" : ""}`}>
       <button className="hx-rule-toggle" aria-expanded={open} onClick={toggleOpen}>
-        <span className="hx-rule-title">{r.title}</span>
+        <span className="hx-rule-title">
+          {r.title}
+          {r.guess && <span className="hx-guess" title={ko.start.guessHint}>{ko.start.guess}</span>}
+        </span>
         {r.detail && !open && <span className="hx-rule-detail">{r.detail}</span>}
         <span className="hx-rule-aside">{open ? m.close : m.open}</span>
       </button>
@@ -151,7 +161,7 @@ function DevPack({ onPackDev }: { onPackDev: () => Promise<void> }) {
   );
 }
 
-export function RulesPanel({ status, rules, packs, onPackDev, interviewBlocked, onInterview, onTest, onReadRule, onSaveRule, onToggleRule }: Props) {
+export function RulesPanel({ status, rules, packs, onPackDev, interviewBlocked, onInterview, onTest, onReadRule, onSaveRule, onToggleRule, folder, engine, onStartDone, startNote }: Props) {
   const h = ko.harness;
   const iv = ko.interview;
   if (!status) return <div className="hx" />;
@@ -171,16 +181,21 @@ export function RulesPanel({ status, rules, packs, onPackDev, interviewBlocked, 
   return (
     <div className="hx">
       <h1 className="page-title">{h.rulesPage}</h1>
-      <section className="hx-sec" aria-labelledby="iv-h">
-        <div className="section-head"><h2 id="iv-h">{mine.length ? iv.redoTitle : iv.startTitle}</h2></div>
-        <p className="hx-body">{mine.length ? iv.redoBody : iv.startBody}</p>
-        {interviewBlocked && <p className="hx-meta">{interviewBlocked}</p>}
-        <div className="hx-actions">
-          <button className={mine.length ? "btn" : "btn btn-primary"} onClick={onInterview} disabled={!!interviewBlocked}>
-            {mine.length ? iv.redoButton : iv.startButton}
-          </button>
-        </div>
-      </section>
+      {startNote && <p className={`notice ${startNote.ok ? "notice-ok" : "notice-error"}`} role="status">{startNote.text}</p>}
+      {!mine.length && !offRules.length && folder ? (
+        <StartForm folder={folder} engine={engine} blocked={interviewBlocked} onDone={onStartDone} />
+      ) : (
+        <section className="hx-sec" aria-labelledby="iv-h">
+          <div className="section-head"><h2 id="iv-h">{mine.length ? iv.redoTitle : iv.startTitle}</h2></div>
+          <p className="hx-body">{mine.length ? iv.redoBody : iv.startBody}</p>
+          {interviewBlocked && <p className="hx-meta">{interviewBlocked}</p>}
+          <div className="hx-actions">
+            <button className={mine.length ? "btn" : "btn btn-primary"} onClick={onInterview} disabled={!!interviewBlocked}>
+              {mine.length ? iv.redoButton : iv.startButton}
+            </button>
+          </div>
+        </section>
+      )}
 
 
       <section className="hx-rules" aria-labelledby="rules-h">

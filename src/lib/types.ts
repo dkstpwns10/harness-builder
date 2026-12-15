@@ -22,6 +22,7 @@ export type UiEvent =
   | { kind: "textBlock"; messageId: string; text: string }
   | { kind: "toolUse"; id: string; name: string; summary: string; path: string | null }
   | { kind: "toolResult"; id: string; isError: boolean; summary: string }
+  | { kind: "approval"; requestId: string; toolName: string; summary: string; path: string | null; description: string | null; input: unknown }
   | { kind: "done"; isError: boolean; result: string; durationMs: number; sessionId: string }
   | { kind: "error"; message: string };
 
@@ -30,8 +31,11 @@ export interface TurnEvent {
   event: UiEvent;
 }
 
+export type ApprovalState = "pending" | "allowed" | "always" | "denied";
+
 export type Block =
   | { type: "text"; messageId: string; text: string }
+  | { type: "approval"; requestId: string; toolName: string; summary: string; path: string | null; description: string | null; state: ApprovalState; reason?: string }
   | { type: "tool"; id: string; name: string; summary: string; path: string | null; state: "running" | "ok" | "error"; result?: string };
 
 export interface HarnessStatus {

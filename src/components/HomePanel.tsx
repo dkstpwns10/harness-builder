@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ko } from "../i18n/ko";
 import type { HistoryEntry } from "../lib/history";
 import type { CliStatus, FlowList, HarnessStatus, InstalledSkill, PackList, RulesView } from "../lib/types";
+import { levelName } from "./Permission";
+import { loadPerm } from "../lib/permission";
 import { Avatar } from "./Avatar";
 import { buildTodo } from "./OrdersHome";
 import { InstallCard } from "./SetupCards";
@@ -218,6 +220,7 @@ export function HomePanel(p: Props) {
                 <Avatar engine={id} />
                 <span className="home-ai-name">{ko.clis.names[id]}</span>
                 <span className={cls}>{text}</span>
+                {c?.installed && <span className="muted home-ai-perm">{H.permLine(levelName(id, loadPerm(p.folder, id)))}</span>}
                 {btn && <button type="button" className="btn btn-sm" onClick={() => void trust()} disabled={trustBusy}>{H.register}</button>}
               </li>
             );

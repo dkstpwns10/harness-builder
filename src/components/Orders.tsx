@@ -7,6 +7,8 @@ import { Home, RecentSide, buildTodo } from "./OrdersHome";
 import { Choices, type Picked } from "./Choices";
 import { parseChoices } from "../lib/choices";
 import { IconSend, IconStop } from "./Icons";
+import { ApprovalCard, PermMenu, type Decide } from "./Permission";
+import type { PermLevel } from "../lib/permission";
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit", hour12: true });
 
@@ -72,13 +74,18 @@ interface JobProps {
   picked?: Picked;
   chooseOff: boolean;
   onChoose: (text: string, picked: Picked) => void;
+  onDecide: Decide;
 }
 
-function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff, onChoose }: JobProps) {
+function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff, onChoose, onDecide }: JobProps) {
   const files = changedFiles(t, folder);
   const canUndo = latest && t.status === "done" && !!t.since && !!t.changes?.length && !t.undone;
   const tools = t.blocks.filter((b): b is Extract<Block, { type: "tool" }> => b.type === "tool");
   const texts = t.blocks.filter((b): b is Extract<Block, { type: "text" }> => b.type === "text");
+  const asks = t.blocks.filter((b): b is Extract<Block, { type: "approval" }> => b.type === "approval");
+  const waiting = asks.some((a) => a.state === "pending");
+  const approved = asks.filter((a) => a.state === "allowed" || a.state === "always").length;
+  const denied = asks.filter((a) => a.state === "denied").length;
   const running = t.status === "running";
   const parsed = texts.map((b, i) => parseChoices(b.text, { loose: !running && i === texts.length - 1 }));
   const choiceBlocks = parsed.flatMap((p) => p.blocks);
@@ -95,6 +102,13 @@ function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff,
         <ul className="steps" aria-label={ko.ledger.stepsHeading}>
           {tools.map((b) => (
             <Step key={b.id} b={b} folder={folder} />
+          ))}
+        </ul>
+      )}
+      {asks.length > 0 && (
+        <ul className="asks" aria-label={ko.approval.waiting}>
+          {asks.map((a) => (
+            <ApprovalCard key={a.requestId} a={a} folder={folder} engine={t.engine ?? "claude"} onDecide={onDecide} />
           ))}
         </ul>
       )}
@@ -117,7 +131,7 @@ function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff,
       )}
       {running ? (
         <p className="job-wait stamp stamp-run" role="status">
-          {ko.ledger.working}…
+          {waiting ? ko.approval.waiting : ko.ledger.working}…
         </p>
       ) : (
         <footer className="job-close">
@@ -142,6 +156,9 @@ function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff,
                 <span>{ko.ledger.changedFiles(0)}</span>
               )}
               {t.durationMs != null && <span className="num">{ko.ledger.tookShort(Math.max(1, Math.round(t.durationMs / 1000)))}</span>}
+              {approved + denied > 0 && (
+                <span className="ask-count num">{[approved > 0 && ko.approval.countApproved(approved), denied > 0 && ko.approval.countDenied(denied)].filter(Boolean).join(" · ")}</span>
+              )}
             </p>
             {canUndo && (
               <button type="button" className="btn btn-sm" onClick={() => onUndo(t.id)}>
@@ -177,9 +194,12 @@ interface Props {
   history: HistoryEntry[];
   flows: FlowList | null;
   onGoHarness: () => void;
+  perm: PermLevel;
+  onPerm: (l: PermLevel) => void;
+  onDecide: (turnId: string, requestId: string, decision: "allow" | "always" | "deny", reason?: string) => void;
 }
 
-export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop, onNewPage, engine, engineNote, onEngine, clis, history, flows, onGoHarness }: Props) {
+export function Orders({ perm, onPerm, onDecide, onUndo, turns, folder, blocked, running, onSend, onStop, onNewPage, engine, engineNote, onEngine, clis, history, flows, onGoHarness }: Props) {
   const [text, setText] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -276,6 +296,7 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
                         onSend(msg);
                       }}
                       onUndo={onUndo}
+                      onDecide={(rid, d, r) => onDecide(x.id, rid, d, r)}
                       filesOpen={open === x.id}
                       onFiles={() => {
                         setSel(x.id);
@@ -314,6 +335,7 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
                   );
                 })}
               </div>
+              <PermMenu engine={engine} level={perm} disabled={running} onPick={onPerm} />
             </div>
             {engineNote && <p className="field-help" role="status">{engineNote}</p>}
             {blocked && <p className="notice notice-warn">{blocked}</p>}

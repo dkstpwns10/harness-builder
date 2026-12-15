@@ -13,12 +13,53 @@ use stream::{Parser, UiEvent};
 use tauri::{Emitter, State};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
-use tokio::sync::Notify;
+use tokio::sync::{mpsc, Notify};
+use std::collections::HashMap;
 
 /// 진행 중인 턴을 멈추는 신호 (한 번에 한 턴).
 #[derive(Default)]
 pub struct TurnControl {
     stop: Arc<Notify>,
+    /// 진행 중인 Claude 턴에 승인 답을 보내는 통로 (턴마다 새로 만든다)
+    answers: std::sync::Mutex<Option<mpsc::UnboundedSender<Answer>>>,
+}
+
+/// 승인 카드에 대한 사용자의 답.
+#[derive(Debug, Clone)]
+pub struct Answer {
+    pub request_id: String,
+    pub allow: bool,
+    pub message: String,
+}
+
+/// Claude Code 권한 수준 → CLI 권한 모드. 모르는 값은 기본(파일 고치기는 알아서).
+pub fn claude_mode(level: &str) -> &'static str {
+    match level {
+        "ask" => "default",
+        "plan" => "plan",
+        "all" => "bypassPermissions",
+        _ => "acceptEdits",
+    }
+}
+
+/// Codex 권한 수준 → sandbox_mode. 모르는 값은 작업 폴더 안에서만 고치기.
+pub fn codex_sandbox(level: &str) -> &'static str {
+    match level {
+        "read" => "read-only",
+        "all" => "danger-full-access",
+        _ => "workspace-write",
+    }
+}
+
+/// 승인 답을 Claude Code가 읽는 control_response 한 줄로 만든다.
+pub fn approval_line(a: &Answer, input: &serde_json::Value) -> String {
+    let response = if a.allow {
+        serde_json::json!({"behavior": "allow", "updatedInput": input})
+    } else {
+        let m = if a.message.trim().is_empty() { "사용자가 거절했어요." } else { a.message.trim() };
+        serde_json::json!({"behavior": "deny", "message": m})
+    };
+    serde_json::json!({"type": "control_response", "response": {"subtype": "success", "request_id": a.request_id, "response": response}}).to_string()
 }
 
 #[derive(Serialize, Clone)]
@@ -61,9 +102,16 @@ pub const CHOICE_GUIDE: &str = "사용자가 직접 골라야 하는 갈림길�
 pub const APP_GUIDE: &str = "너는 지금 하네스 앱 안에서 비개발자 사용자와 대화 중이다. ① 중간 진행 문장을 포함해 모든 글을 한국어로 쓴다. ② 규칙이나 스킬을 바꾸면 앱이 답이 끝난 뒤 자동으로 반영(generate·sync)한다. 사용자에게 터미널 명령을 실행하라고 시키지 말고, 필요하면 \"앱이 바로 반영해요\"라고만 말한다. ③ \"Triage: …\" 줄은 쓰지 않는다. 등급 판단은 속으로만 한다.";
 
 /// 엔진에 붙이는 앱 안내 전체 (앱 안내 + 선택 블록 형식).
-pub fn app_instructions() -> String {
-    format!("{APP_GUIDE}\n\n{CHOICE_GUIDE}")
+pub fn app_instructions(asks: bool) -> String {
+    if asks {
+        format!("{APP_GUIDE}\n{APPROVAL_GUIDE}\n\n{CHOICE_GUIDE}")
+    } else {
+        format!("{APP_GUIDE}\n\n{CHOICE_GUIDE}")
+    }
 }
+
+/// 물어보기 계열 권한 모드에서만 붙인다: 승인이 필요한 도구도 그냥 쓰면 앱이 사용자에게 묻는다.
+pub const APPROVAL_GUIDE: &str = "승인이 필요한 도구(웹 검색·웹 읽기·명령 실행 등)는 그냥 써도 된다 — 앱이 사용자에게 승인 카드로 묻는다. 사용자에게 터미널에서 직접 실행하라고 시키지 않는다. 거절되면 같은 일을 다른 방법으로 할 수 있는지 제안한다.";
 
 /// Claude Code를 한 번 실행하고 출력 줄마다 sink로 화면 이벤트를 넘긴다. 멈춤 신호가 오면 프로세스를 끝낸다.
 pub async fn run_claude(
@@ -71,17 +119,19 @@ pub async fn run_claude(
     dir: &Path,
     prompt: &str,
     session: Option<&str>,
+    level: &str,
+    answers: mpsc::UnboundedReceiver<Answer>,
     stop: Arc<Notify>,
     sink: impl FnMut(UiEvent),
 ) {
     let mut cmd = Command::new(claude);
-    cmd.args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "acceptEdits", "--append-system-prompt", &app_instructions()]);
+    cmd.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio", "--permission-mode", claude_mode(level), "--append-system-prompt", &app_instructions(matches!(level, "ask" | "edits" | "plan"))]);
     if let Some(s) = session.filter(|s| !s.is_empty()) {
         cmd.args(["--resume", s]);
     }
     cmd.current_dir(dir);
     let mut parser = Parser::default();
-    run_engine(cmd, "Claude Code", prompt, |_| None, move |l| parser.line(l), stop, sink).await;
+    run_engine(cmd, "Claude Code", prompt, Some(answers), |_| None, move |l| parser.line(l), stop, sink).await;
 }
 
 /// Codex를 한 번 실행한다 (비대화형, 쓰기는 작업 폴더 안만, 승인 묻기 없음). 이어 말하기는 세션 id로 resume.
@@ -92,6 +142,7 @@ pub async fn run_codex(
     prompt: &str,
     session: Option<&str>,
     bypass_hook_trust: bool,
+    level: &str,
     stop: Arc<Notify>,
     sink: impl FnMut(UiEvent),
 ) {
@@ -101,8 +152,8 @@ pub async fn run_codex(
     if session.is_some() {
         cmd.arg("resume");
     }
-    cmd.args(["--json", "--skip-git-repo-check", "-c", "sandbox_mode=\"workspace-write\"", "-c", "approval_policy=\"never\""]);
-    cmd.arg("-c").arg(format!("developer_instructions={}", serde_json::to_string(&app_instructions()).unwrap_or_default())); // JSON 문자열은 TOML 문자열로도 유효
+    cmd.args(["--json", "--skip-git-repo-check", "-c", &format!("sandbox_mode=\"{}\"", codex_sandbox(level)), "-c", "approval_policy=\"never\""]);
+    cmd.arg("-c").arg(format!("developer_instructions={}", serde_json::to_string(&app_instructions(false)).unwrap_or_default())); // JSON 문자열은 TOML 문자열로도 유효
     if bypass_hook_trust {
         cmd.arg("--dangerously-bypass-hook-trust");
     }
@@ -112,7 +163,7 @@ pub async fn run_codex(
     }
     cmd.arg("-").current_dir(dir); // "-" = 프롬프트를 표준 입력에서 읽는다
     let mut parser = stream::CodexParser::default();
-    run_engine(cmd, "Codex", prompt, |_| None, move |l| parser.line(l), stop, sink).await;
+    run_engine(cmd, "Codex", prompt, None, |_| None, move |l| parser.line(l), stop, sink).await;
 }
 
 /// Gemini CLI를 한 번 실행한다 (비대화형). 파일 고치기는 자동 승인(auto_edit), 셸 같은 그 밖의 도구는 Gemini 기본 정책에 맡긴다
@@ -133,7 +184,7 @@ pub async fn run_gemini(
     }
     cmd.current_dir(dir);
     let mut parser = stream::GeminiParser::default();
-    run_engine(cmd, "Gemini CLI", prompt, gemini_explain, move |l| parser.line(l), stop, sink).await;
+    run_engine(cmd, "Gemini CLI", prompt, None, gemini_explain, move |l| parser.line(l), stop, sink).await;
 }
 
 /// Gemini가 남긴 오류 글을 쉬운 말로 바꾼다 (모르면 None → 원문 끝부분을 그대로 보인다).
@@ -154,6 +205,7 @@ async fn run_engine(
     mut cmd: Command,
     label: &str,
     prompt: &str,
+    mut answers: Option<mpsc::UnboundedReceiver<Answer>>,
     explain: fn(&str) -> Option<String>,
     mut parse: impl FnMut(&str) -> Vec<UiEvent>,
     stop: Arc<Notify>,
@@ -166,13 +218,23 @@ async fn run_engine(
         Err(e) => return sink(UiEvent::Error { message: format!("{label}를 실행하지 못했습니다: {e}") }),
     };
     // 프롬프트는 명령줄이 아니라 표준 입력으로: 줄바꿈·따옴표·% 같은 글자와 길이 제한(특히 Windows의 .cmd 실행)을 피한다
+    // 승인 통로(answers)가 있으면 입력을 열어 둔다: 사용자 메시지를 stream-json 한 줄로 넣고, 턴이 끝나면(Done) 닫는다.
+    let mut keep_stdin: Option<tokio::process::ChildStdin> = None;
     if let Some(mut si) = child.stdin.take() {
-        let data = prompt.as_bytes().to_vec();
-        tokio::spawn(async move {
-            let _ = si.write_all(&data).await;
-            // si가 여기서 닫혀 CLI가 입력 끝을 안다
-        });
+        if answers.is_some() {
+            let line = serde_json::json!({"type": "user", "message": {"role": "user", "content": prompt}}).to_string() + "\n";
+            let _ = si.write_all(line.as_bytes()).await;
+            let _ = si.flush().await;
+            keep_stdin = Some(si);
+        } else {
+            let data = prompt.as_bytes().to_vec();
+            tokio::spawn(async move {
+                let _ = si.write_all(&data).await;
+                // si가 여기서 닫혀 CLI가 입력 끝을 안다
+            });
+        }
     }
+    let mut pending: HashMap<String, serde_json::Value> = HashMap::new();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut stderr = child.stderr.take().unwrap();
     let mut finished = false;
@@ -181,12 +243,31 @@ async fn run_engine(
             next = lines.next_line() => match next {
                 Ok(Some(l)) => {
                     for e in parse(&l) {
-                        finished |= matches!(e, UiEvent::Done { .. });
+                        if let UiEvent::Approval { request_id, input, .. } = &e {
+                            pending.insert(request_id.clone(), input.clone());
+                        }
+                        if matches!(e, UiEvent::Done { .. }) {
+                            finished = true;
+                            keep_stdin = None; // 입력을 닫으면 CLI가 마무리하고 끝난다
+                        }
                         sink(e);
                     }
                 }
                 _ => break,
             },
+            a = async {
+                match answers.as_mut() {
+                    Some(r) => r.recv().await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                let Some(a) = a else { answers = None; continue };
+                if let (Some(si), Some(input)) = (keep_stdin.as_mut(), pending.remove(&a.request_id)) {
+                    let line = approval_line(&a, &input) + "\n";
+                    let _ = si.write_all(line.as_bytes()).await;
+                    let _ = si.flush().await;
+                }
+            }
             _ = stop.notified() => {
                 let _ = child.start_kill();
                 let _ = child.wait().await;
@@ -216,7 +297,9 @@ async fn send_message(
     prompt: String,
     session_id: Option<String>,
     engine: Option<String>,
+    permission: Option<String>,
 ) -> Result<i64, String> {
+    let level = permission.unwrap_or_default();
     let codex_mode = engine.as_deref() == Some("codex");
     let gemini_mode = engine.as_deref() == Some("gemini");
     let exe: PathBuf = if codex_mode {
@@ -256,6 +339,8 @@ async fn send_message(
         }
     }
     let stop = control.stop.clone();
+    let (tx, rx) = mpsc::unbounded_channel::<Answer>();
+    *control.answers.lock().unwrap() = Some(tx);
     tauri::async_runtime::spawn(async move {
         let emit = |event: UiEvent| {
             let _ = app.emit("turn-event", TurnEvent { turn_id: turn_id.clone(), event });
@@ -266,9 +351,9 @@ async fn send_message(
         if gemini_mode {
             run_gemini(&exe, Path::new(&dir), &prompt, session_id.as_deref(), stop, emit).await;
         } else if codex_mode {
-            run_codex(&exe, Path::new(&dir), &prompt, session_id.as_deref(), bypass, stop, emit).await;
+            run_codex(&exe, Path::new(&dir), &prompt, session_id.as_deref(), bypass, &level, stop, emit).await;
         } else {
-            run_claude(&exe, Path::new(&dir), &prompt, session_id.as_deref(), stop, emit).await;
+            run_claude(&exe, Path::new(&dir), &prompt, session_id.as_deref(), &level, rx, stop, emit).await;
         }
     });
     Ok(since)
@@ -450,6 +535,14 @@ fn smoke_report(app: tauri::AppHandle, report: String) {
     }
 }
 
+/// 승인 카드에 대한 답 (허용/거절). 진행 중인 Claude 턴이 이어서 움직인다.
+#[tauri::command]
+fn answer_approval(control: State<'_, TurnControl>, request_id: String, allow: bool, message: Option<String>) -> Result<(), String> {
+    let g = control.answers.lock().unwrap();
+    let tx = g.as_ref().ok_or("답을 기다리는 일이 없어요.")?;
+    tx.send(Answer { request_id, allow, message: message.unwrap_or_default() }).map_err(|_| "이미 끝난 일이에요.".to_string())
+}
+
 #[tauri::command]
 fn stop_turn(control: State<'_, TurnControl>) {
     control.stop.notify_waiters();
@@ -461,7 +554,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(TurnControl::default())
         .invoke_handler(tauri::generate_handler![
-            detect_clis, inspect_folder, send_message, stop_turn, smoke_config, smoke_report,
+            detect_clis, inspect_folder, send_message, answer_approval, stop_turn, smoke_config, smoke_report,
             harness_status, harness_install, harness_trust, harness_rules, pack_list, pack_set, flow_list, flow_check, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
             skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skills_mine, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary
         ])

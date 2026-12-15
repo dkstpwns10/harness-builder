@@ -5,6 +5,7 @@ import "./styles/tokens.css";
 import "./styles/ui.css";
 import "./styles/shell.css";
 import "./styles/orders.css";
+import "./styles/permission.css";
 import "./styles/choices.css";
 import { applyTheme, loadTheme } from "./lib/theme";
 import App from "./App";

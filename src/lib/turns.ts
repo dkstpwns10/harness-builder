@@ -22,6 +22,8 @@ export function applyEvent(t: Turn, e: UiEvent): Turn {
         ...t,
         blocks: t.blocks.map((b) => (b.type === "tool" && b.id === e.id ? { ...b, state: e.isError ? "error" : "ok", result: e.summary } : b)),
       };
+    case "approval":
+      return { ...t, blocks: [...t.blocks, { type: "approval", requestId: e.requestId, toolName: e.toolName, summary: e.summary, path: e.path, description: e.description, state: "pending" }] };
     case "done":
       return {
         ...t,
@@ -35,7 +37,7 @@ export function applyEvent(t: Turn, e: UiEvent): Turn {
         ...t,
         status: e.message.startsWith("멈췄") ? "stopped" : "error",
         error: e.message,
-        blocks: t.blocks.map((b) => (b.type === "tool" && b.state === "running" ? { ...b, state: "error" } : b)),
+        blocks: t.blocks.map((b) => (b.type === "tool" && b.state === "running" ? { ...b, state: "error" } : b.type === "approval" && b.state === "pending" ? { ...b, state: "denied" } : b)),
       };
     default:
       return t;

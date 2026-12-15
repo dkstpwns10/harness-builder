@@ -144,11 +144,17 @@ pub fn dev_hint_of(md: &str) -> bool {
     false
 }
 
+/// `harness pack list --json` → `{"packs":[{"name","enabled","description"}],"enabled":["core",…]}`
 pub fn parse_pack_list(out: &str) -> PackList {
-    match parse_json::<PackList>(out) {
-        Some(p) if !p.available.is_empty() || !p.packs.is_empty() => p,
-        _ => PackList { unsupported: true, ..Default::default() },
+    let Some(v) = parse_json::<serde_json::Value>(out) else {
+        return PackList { unsupported: true, ..Default::default() };
+    };
+    let available: Vec<String> = v["packs"].as_array().map(|a| a.iter().filter_map(|p| p["name"].as_str().map(str::to_string)).collect()).unwrap_or_default();
+    let packs: Vec<String> = v["enabled"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    if available.is_empty() && packs.is_empty() {
+        return PackList { unsupported: true, ..Default::default() };
     }
+    PackList { packs, available, ..Default::default() }
 }
 
 pub async fn pack_list(dir: &Path) -> PackList {
@@ -498,7 +504,7 @@ mod tests {
 
     #[test]
     fn pack_json_parses() {
-        let p = parse_pack_list("{\"packs\":[\"core\"],\"available\":[\"core\",\"dev\"]}");
+        let p = parse_pack_list("{\"packs\":[{\"name\":\"core\",\"enabled\":true,\"description\":\"x\"},{\"name\":\"dev\",\"enabled\":false,\"description\":\"y\"}],\"enabled\":[\"core\"]}");
         assert!(!p.unsupported && p.packs == vec!["core"] && p.available.len() == 2);
         assert!(parse_pack_list("알 수 없는 명령이에요").unsupported);
         assert!(dev_hint_of("# x\n## 결과물\n- 웹 앱 코드\n## 다른\n"));

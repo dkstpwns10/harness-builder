@@ -15,6 +15,9 @@ export interface HistoryEntry {
   status: "done" | "error" | "stopped";
   files: HistoryFile[];
   answer: string;
+  /** 승인 카드에서 허용·거절한 수 (없으면 0) */
+  approved?: number;
+  denied?: number;
 }
 
 const KEY = (folder: string) => `hb.history.${folder}`;
@@ -63,6 +66,8 @@ export function entryOf(t: Turn, folder: string): HistoryEntry | null {
     status: t.status,
     files,
     answer: text.slice(0, 300),
+    approved: t.blocks.filter((b) => b.type === "approval" && b.state !== "pending" && b.state !== "denied").length,
+    denied: t.blocks.filter((b) => b.type === "approval" && b.state === "denied").length,
   };
 }
 

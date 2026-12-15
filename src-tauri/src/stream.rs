@@ -17,6 +17,8 @@ pub enum UiEvent {
     ToolUse { id: String, name: String, summary: String, path: Option<String> },
     /// 도구 결과
     ToolResult { id: String, is_error: bool, summary: String },
+    /// 승인 요청: Claude Code가 이 도구를 써도 되는지 묻는다 (답할 때까지 AI는 기다린다)
+    Approval { request_id: String, tool_name: String, summary: String, path: Option<String>, description: Option<String>, input: Value },
     /// 턴 끝
     Done { is_error: bool, result: String, duration_ms: u64, session_id: String },
     /// 실행 실패 (CLI 없음, 비정상 종료 등)
@@ -116,6 +118,20 @@ impl Parser {
                     summary: result_text(&c["content"]),
                 })
                 .collect(),
+            "control_request" if v["request"]["subtype"] == "can_use_tool" => {
+                let r = &v["request"];
+                let name = s(r, "tool_name");
+                let (summary, path) = tool_summary(&name, &r["input"]);
+                let d = s(&r["input"], "description");
+                vec![UiEvent::Approval {
+                    request_id: s(&v, "request_id"),
+                    summary: if name == "Bash" { first_line(&s(&r["input"], "command"), 200) } else { summary },
+                    tool_name: name,
+                    path,
+                    description: if d.is_empty() { None } else { Some(d) },
+                    input: r["input"].clone(),
+                }]
+            }
             "result" => vec![UiEvent::Done {
                 is_error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
                 result: s(&v, "result"),
@@ -323,6 +339,27 @@ mod tests {
                 assert!(message_id.starts_with("msg"), "{message_id}");
             }
         }
+    }
+
+    #[test]
+    fn control_request_becomes_approval() {
+        let line = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"touch x.txt","description":"빈 파일 만들기"}}}"#;
+        let ev = Parser::default().line(line);
+        assert_eq!(ev.len(), 1);
+        match &ev[0] {
+            UiEvent::Approval { request_id, tool_name, summary, description, input, .. } => {
+                assert_eq!(request_id, "r1");
+                assert_eq!(tool_name, "Bash");
+                assert_eq!(summary, "touch x.txt");
+                assert_eq!(description.as_deref(), Some("빈 파일 만들기"));
+                assert_eq!(input["command"], "touch x.txt");
+            }
+            other => panic!("승인 요청이어야 한다: {other:?}"),
+        }
+        let web = r#"{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool","tool_name":"WebFetch","input":{"url":"https://example.com"}}}"#;
+        assert!(matches!(&Parser::default().line(web)[0], UiEvent::Approval { summary, .. } if summary == "https://example.com"));
+        let other = r#"{"type":"control_request","request_id":"r3","request":{"subtype":"hook_callback"}}"#;
+        assert!(Parser::default().line(other).is_empty());
     }
 
     #[test]

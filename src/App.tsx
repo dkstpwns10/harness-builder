@@ -25,6 +25,7 @@ import {
   ruleToggle,
   ruleWrite,
   sendMessage,
+  answerApproval,
   skillsInstalled,
   stopTurn,
   turnChanges,
@@ -32,6 +33,7 @@ import {
 } from "./lib/bridge";
 import { smokeConfig, smokeWatch } from "./lib/smoke";
 import { applyEvent } from "./lib/turns";
+import { approvalKey, loadPerm, savePerm, type PermLevel } from "./lib/permission";
 import type { CliStatus, FlowList, Engine, FolderInfo, HarnessStatus, InstalledSkill, PackList, RulesView, Turn } from "./lib/types";
 
 const FOLDER_KEY = "hb.folder";
@@ -65,6 +67,9 @@ export default function App() {
   const [engine, setEngine] = useState<Engine>(loadEngine);
   const [engineNote, setEngineNote] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [permTick, setPermTick] = useState(0);
+  // "이번 대화 동안 허용": 같은 도구 + 같은 대상. 메모리에만 두고 새 대화·폴더·AI를 바꾸면 비운다
+  const sessionAllow = useRef(new Set<string>());
   // 개발·검증용: 주소의 ?tab=home|rules|flows|skills|try 로 첫 탭을 고른다
   const [tab, setTab] = useState<Tab>(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
@@ -139,6 +144,10 @@ export default function App() {
       if (event.kind === "session" || event.kind === "done") session.current = event.sessionId || session.current;
       if (event.kind === "done" || event.kind === "error") active.current = null;
       setTurns((ts) => ts.map((t) => (t.id === id ? applyEvent(t, event) : t)));
+      if (event.kind === "approval" && sessionAllow.current.has(approvalKey(event.toolName, event.summary))) {
+        void answerApproval(event.requestId, true);
+        setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, blocks: t.blocks.map((b) => (b.type === "approval" && b.requestId === event.requestId ? { ...b, state: "always" as const } : b)) } : t)));
+      }
       // 턴이 끝나면 하네스로 턴 전후를 비교한다 (어떤 방법으로 바뀐 파일이든)
       if (event.kind === "done" || event.kind === "error") {
         const t = turnsRef.current.find((x) => x.id === id);
@@ -233,6 +242,7 @@ export default function App() {
     if (dir !== folder) {
       setTurns([]);
       session.current = null;
+      sessionAllow.current.clear();
     }
     setFolder(dir);
   };
@@ -277,12 +287,29 @@ export default function App() {
     setTurns((ts) => [...ts, { id, prompt, startedAt: Date.now(), status: "running", blocks: [], engine: useEngine }]);
     setEngineNote(null);
     try {
-      const since = await sendMessage(id, folder, prompt, session.current, useEngine);
+      const since = await sendMessage(id, folder, prompt, session.current, useEngine, loadPerm(folder, useEngine));
       setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, since } : t)));
     } catch (err) {
       active.current = null;
       setTurns((ts) => ts.map((t) => (t.id === id ? applyEvent(t, { kind: "error", message: String(err) }) : t)));
     }
+  };
+
+  void permTick; // 권한 수준을 바꾸면 다시 읽는다
+  const perm = loadPerm(folder, engine);
+  const decide = (turnId: string, requestId: string, decision: "allow" | "always" | "deny", reason = "") => {
+    const t = turnsRef.current.find((x) => x.id === turnId);
+    const a = t?.blocks.find((b) => b.type === "approval" && b.requestId === requestId);
+    if (!a || a.type !== "approval" || a.state !== "pending") return;
+    if (decision === "always") sessionAllow.current.add(approvalKey(a.toolName, a.summary));
+    void answerApproval(requestId, decision !== "deny", reason);
+    const state = decision === "allow" ? "allowed" : decision === "always" ? "always" : "denied";
+    setTurns((ts) => ts.map((x) => (x.id === turnId ? { ...x, blocks: x.blocks.map((b) => (b.type === "approval" && b.requestId === requestId ? { ...b, state, reason } : b)) } : x)));
+  };
+  // 멈추기: 답을 기다리던 승인은 거절로 처리한 뒤 멈춘다
+  const stop = () => {
+    for (const t of turnsRef.current) for (const b of t.blocks) if (b.type === "approval" && b.state === "pending") decide(t.id, b.requestId, "deny", "사용자가 멈췄어요.");
+    void stopTurn();
   };
 
   const interviewBlocked = blocked ?? (turns.some((t) => t.status === "running") ? ko.interview.busy : null);
@@ -320,6 +347,7 @@ export default function App() {
               setEngine(e);
               setTurns([]);
               session.current = null;
+              sessionAllow.current.clear();
               setEngineNote(ko.clis.engineSwitched(ko.clis.names[e]));
             }}
             clis={clis}
@@ -339,10 +367,18 @@ export default function App() {
             blocked={blocked}
             running={turns.some((t) => t.status === "running")}
             onSend={send}
-            onStop={() => stopTurn()}
+            onStop={stop}
+            perm={perm}
+            onPerm={(l: PermLevel) => {
+              if (!folder) return;
+              savePerm(folder, engine, l);
+              setPermTick((n) => n + 1);
+            }}
+            onDecide={decide}
             onNewPage={() => {
               setTurns([]);
               session.current = null;
+              sessionAllow.current.clear();
             }}
           />
         ) : (

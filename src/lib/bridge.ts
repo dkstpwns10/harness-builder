@@ -60,9 +60,15 @@ export const skillInstall = (dir: string, source: string, path: string, commit: 
 export const skillToggle = (dir: string, name: string, on: boolean) => call<string>("skill_toggle", { dir, name, on }, () => mockSkills.toggle(name, on));
 export const skillCheckUpdate = (dir: string, name: string) => call<SkillUpdateCheck>("skill_check_update", { dir, name }, () => mockSkills.checkUpdate(name));
 
-export async function sendMessage(turnId: string, dir: string, prompt: string, sessionId: string | null, engine: Engine = "claude"): Promise<number> {
-  if (inTauri) return (await import("@tauri-apps/api/core")).invoke("send_message", { turnId, dir, prompt, sessionId, engine });
-  return mock.send(turnId, prompt, engine);
+export async function sendMessage(turnId: string, dir: string, prompt: string, sessionId: string | null, engine: Engine = "claude", permission = ""): Promise<number> {
+  if (inTauri) return (await import("@tauri-apps/api/core")).invoke("send_message", { turnId, dir, prompt, sessionId, engine, permission });
+  return mock.send(turnId, prompt, engine, permission);
+}
+
+/** 승인 카드에 대한 답. 허용이면 AI가 이어서 하고, 거절이면 사유(선택)를 AI에게 전한다. */
+export async function answerApproval(requestId: string, allow: boolean, message = ""): Promise<void> {
+  if (inTauri) return (await import("@tauri-apps/api/core")).invoke("answer_approval", { requestId, allow, message });
+  return mock.answer(requestId, allow, message);
 }
 
 export async function stopTurn(): Promise<void> {
@@ -226,8 +232,33 @@ const mock = {
     this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: end, sessionId: "mock-session" }, end);
     return this.installed ? Math.floor(Date.now() / 1000) : 0;
   },
-  async send(turnId: string, prompt: string, engine: Engine): Promise<number> {
+  /** 승인 카드 시험: "웹"이 들어간 요청이면 웹 페이지 읽기 승인을 묻고, 답에 따라 이어간다 */
+  pendingTurn: "" as string,
+  async sendApproval(turnId: string): Promise<number> {
+    this.pendingTurn = turnId;
+    this.emit(turnId, { kind: "session", sessionId: "mock-session", model: "mock" }, 300);
+    const first = "웹에서 자료를 찾아볼게요.";
+    [...first].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: "msg_mock_a1", text: ch }, 500 + i * 20));
+    this.emit(turnId, { kind: "approval", requestId: `mock-req-${Date.now()}`, toolName: "WebFetch", summary: "https://example.com/report", path: null, description: null, input: { url: "https://example.com/report" } }, 1000);
+    return this.installed ? Math.floor(Date.now() / 1000) : 0;
+  },
+  async answer(_requestId: string, allow: boolean, message: string): Promise<void> {
+    const turnId = this.pendingTurn;
+    if (!turnId) return;
+    this.pendingTurn = "";
+    const text = allow ? "웹 페이지를 읽고 핵심 세 가지를 정리했어요." : `거절돼서 웹 페이지는 읽지 않았어요${message ? ` (${message})` : ""}. 붙여넣어 주시면 그 내용으로 정리할게요.`;
+    if (allow) {
+      this.emit(turnId, { kind: "toolUse", id: "w1", name: "WebFetch", summary: "https://example.com/report", path: null }, 200);
+      this.emit(turnId, { kind: "toolResult", id: "w1", isError: false, summary: "" }, 700);
+    }
+    const at = allow ? 900 : 200;
+    [...text].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: "msg_mock_a2", text: ch }, at + i * 10));
+    const end = at + text.length * 10 + 200;
+    this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: end + 1000, sessionId: "mock-session" }, end);
+  },
+  async send(turnId: string, prompt: string, engine: Engine, permission = ""): Promise<number> {
     this.interviewTurn = prompt.startsWith(ko.interview.start);
+    if (/웹/.test(prompt) && engine === "claude" && permission !== "all") return this.sendApproval(turnId);
     const m1 = "msg_mock_1";
     const m2 = "msg_mock_2";
     if (/골라|물어|인터뷰/.test(prompt) && !prompt.startsWith(ko.interview.start)) return this.sendChoices(turnId, prompt);
@@ -272,6 +303,7 @@ const mock = {
     return this.installed ? Math.floor(Date.now() / 1000) : 0;
   },
   async stop() {
+    this.pendingTurn = "";
     this.timers.forEach(clearTimeout);
     this.timers = [];
     this.listeners.forEach((l) => l({ turnId: "*", event: { kind: "error", message: "멈췄습니다. 여기까지 한 일은 그대로 남아 있습니다." } }));

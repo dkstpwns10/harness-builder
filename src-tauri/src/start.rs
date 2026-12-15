@@ -55,15 +55,17 @@ fn hidden(name: &str) -> bool {
     name.starts_with('.') || name.starts_with('~') || SKIP_DIRS.contains(&name)
 }
 
+/// 하네스가 설치하면서 만든 파일 (사용자의 일을 보여 주지 않으므로 세지 않는다)
+fn harness_made(rel: &str) -> bool {
+    matches!(rel, "AGENTS.md" | "CLAUDE.md" | "GEMINI.md" | "CLAUDE.local.md" | "AGENTS.override.md" | "docs/decisions.md" | "docs/improvements.md" | "docs/glossary.md")
+        || ["docs/prd/", "docs/adr/", "docs/tickets/"].iter().any(|p| rel.starts_with(p))
+}
+
 pub fn folder_facts(dir: &Path) -> Facts {
     let mut f = Facts::default();
     let mut counts: Vec<KindCount> = vec![];
     let mut recent: Vec<(SystemTime, String)> = vec![];
-    if let Ok(rd) = std::fs::read_dir(dir) {
-        let mut ds: Vec<String> = rd.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !hidden(n)).collect();
-        ds.sort();
-        f.dirs = ds.into_iter().take(8).collect();
-    }
+    let mut top: Vec<String> = vec![];
     let mut stack: Vec<(PathBuf, usize)> = vec![(dir.to_path_buf(), 0)];
     while let Some((d, depth)) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
@@ -82,6 +84,10 @@ pub fn folder_facts(dir: &Path) -> Facts {
             if !ft.is_file() {
                 continue;
             }
+            let rel = e.path().strip_prefix(dir).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| name.clone());
+            if harness_made(&rel) {
+                continue;
+            }
             if f.total >= MAX_FILES {
                 f.truncated = true;
                 break;
@@ -92,14 +98,20 @@ pub fn folder_facts(dir: &Path) -> Facts {
                 Some(c) => c.count += 1,
                 None => counts.push(KindCount { kind: k.into(), count: 1 }),
             }
+            if let Some((d, _)) = rel.split_once('/') {
+                if !top.iter().any(|t| t == d) {
+                    top.push(d.to_string());
+                }
+            }
             if let Ok(m) = e.metadata().and_then(|m| m.modified()) {
-                let rel = e.path().strip_prefix(dir).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or(name);
                 recent.push((m, rel));
             }
         }
     }
     counts.sort_by(|a, b| b.count.cmp(&a.count).then(a.kind.cmp(&b.kind)));
     f.kinds = counts;
+    top.sort();
+    f.dirs = top.into_iter().take(8).collect();
     recent.sort_by(|a, b| b.0.cmp(&a.0));
     f.recent = recent.into_iter().take(5).map(|(_, p)| p).collect();
     f
@@ -353,7 +365,7 @@ mod tests {
     #[test]
     fn facts_count_kinds_and_skip_hidden() {
         let d = tmp("facts");
-        for p in ["1.pdf", "2.xlsx", "a/3.xlsx", "a/b/사진.JPG", ".harness/x.md", "node_modules/m.js", "메모.txt"] {
+        for p in ["1.pdf", "2.xlsx", "a/3.xlsx", "a/b/사진.JPG", ".harness/x.md", "node_modules/m.js", "메모.txt", "AGENTS.md", "CLAUDE.md", "docs/decisions.md", "docs/prd/x.md"] {
             let f = d.join(p);
             std::fs::create_dir_all(f.parent().unwrap()).unwrap();
             std::fs::write(f, "x").unwrap();
@@ -420,20 +432,29 @@ mod tests {
 
 #[cfg(test)]
 mod live {
-    /// 실제 AI 호출용 프롬프트를 출력한다: HB_PROMPT_DIR=<폴더> cargo test --lib start::live -- --ignored --nocapture
+    //! 실제 AI로 시험할 때 쓰는 도구 (평소 테스트에서는 건너뛴다)
+    //! 1) HB_PROMPT_DIR=<폴더> HB_INPUT=<StartInput JSON 파일> cargo test --lib start::live::print_prompt -- --ignored --nocapture
+    //! 2) AI 답을 파일로 받아 HB_PROMPT_DIR=<폴더> HB_ANSWER=<답 파일> cargo test --lib start::live::apply_answer -- --ignored --nocapture
     #[test]
     #[ignore]
     fn print_prompt() {
-        let dir = std::env::var("HB_PROMPT_DIR").unwrap_or_else(|_| ".".into());
-        let i = super::StartInput {
-            sentence: std::env::var("HB_SENTENCE").unwrap_or_else(|_| "거래처 정산하는거 맨날 틀려서".into()),
-            outputs: vec!["표(엑셀)".into()],
-            donts: vec!["원본 파일 지우기·덮어쓰기".into(), "숫자·금액 마음대로 바꾸기".into(), "개인정보를 다른 곳에 적기".into()],
-            checks: vec!["숫자·합계가 맞는지".into(), "빠진 항목이 없는지".into(), "날짜·이름 같은 사실".into()],
-            autonomy: "알아서 하고 끝에 알려 주기".into(),
-            field: "사무·정산".into(),
-            field_hint: "원본 자료는 그대로 두고 사본에서 작업한다. 합계·건수를 원본과 대조한다. 금액 단위(원/천원)와 부가세 포함 여부를 밝힌다. 날짜 기준(발행일/입금일)을 하나로 맞춘다. 계산 근거를 남긴다. 거래처·개인 정보는 필요한 곳에만 쓴다.".into(),
-        };
+        let dir = std::env::var("HB_PROMPT_DIR").unwrap();
+        let i: super::StartInput = serde_json::from_str(&std::fs::read_to_string(std::env::var("HB_INPUT").unwrap()).unwrap()).unwrap();
         println!("<<<PROMPT\n{}\nPROMPT>>>", super::draft_prompt(&i, &super::facts_text(&super::folder_facts(std::path::Path::new(&dir)))));
+    }
+
+    #[test]
+    #[ignore]
+    fn print_facts() {
+        let dir = std::env::var("HB_PROMPT_DIR").unwrap();
+        println!("<<<FACTS{}FACTS>>>", serde_json::to_string(&super::folder_facts(std::path::Path::new(&dir))).unwrap());
+    }
+
+    #[test]
+    #[ignore]
+    fn apply_answer() {
+        let dir = std::env::var("HB_PROMPT_DIR").unwrap();
+        let d = super::parse_draft(&std::fs::read_to_string(std::env::var("HB_ANSWER").unwrap()).unwrap()).unwrap();
+        println!("written: {:?}", super::apply_draft(std::path::Path::new(&dir), &d).unwrap());
     }
 }

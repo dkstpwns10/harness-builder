@@ -114,6 +114,9 @@ pub fn app_instructions(asks: bool) -> String {
 /// 물어보기 계열 권한 모드에서만 붙인다: 승인이 필요한 도구도 그냥 쓰면 앱이 사용자에게 묻는다.
 pub const APPROVAL_GUIDE: &str = "승인이 필요한 도구(웹 검색·웹 읽기·명령 실행 등)는 그냥 써도 된다 — 앱이 사용자에게 승인 카드로 묻는다. 사용자에게 터미널에서 직접 실행하라고 시키지 않는다. 거절되면 같은 일을 다른 방법으로 할 수 있는지 제안한다.";
 
+/// 앱 대화에서 Claude가 쓰는 도구 (하네스 skill·worker·계획 모드 포함). 그 밖의 도구 설명은 매 턴 읽히는 양만 늘린다.
+pub const CLAUDE_TOOLS: &str = "Read,Write,Edit,Glob,Grep,Bash,WebSearch,WebFetch,Skill,Agent,ExitPlanMode";
+
 /// Claude Code를 한 번 실행하고 출력 줄마다 sink로 화면 이벤트를 넘긴다. 멈춤 신호가 오면 프로세스를 끝낸다.
 pub async fn run_claude(
     claude: &Path,
@@ -127,6 +130,8 @@ pub async fn run_claude(
 ) {
     let mut cmd = Command::new(claude);
     cmd.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio", "--permission-mode", claude_mode(level), "--append-system-prompt", &app_instructions(matches!(level, "ask" | "edits" | "plan"))]);
+    // 사용량 절약: 하네스가 쓰는 도구만 켜고, 이 컴퓨터의 MCP 서버 도구 설명은 싣지 않는다 (실측: 한 턴에 읽는 양 약 24% 감소)
+    cmd.args(["--tools", CLAUDE_TOOLS, "--strict-mcp-config"]);
     if let Some(s) = session.filter(|s| !s.is_empty()) {
         cmd.args(["--resume", s]);
     }

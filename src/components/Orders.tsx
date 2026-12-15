@@ -72,16 +72,15 @@ interface JobProps {
   picked?: Picked;
   chooseOff: boolean;
   onChoose: (text: string, picked: Picked) => void;
-  onOther: (question: string) => void;
 }
 
-function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff, onChoose, onOther }: JobProps) {
+function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff, onChoose }: JobProps) {
   const files = changedFiles(t, folder);
   const canUndo = latest && t.status === "done" && !!t.since && !!t.changes?.length && !t.undone;
   const tools = t.blocks.filter((b): b is Extract<Block, { type: "tool" }> => b.type === "tool");
   const texts = t.blocks.filter((b): b is Extract<Block, { type: "text" }> => b.type === "text");
   const running = t.status === "running";
-  const parsed = texts.map((b) => parseChoices(b.text));
+  const parsed = texts.map((b, i) => parseChoices(b.text, { loose: !running && i === texts.length - 1 }));
   const choiceBlocks = parsed.flatMap((p) => p.blocks);
   const choicePending = running && parsed.some((p) => p.pending);
   const closeText = t.status === "done" ? ko.ledger.closeDoneText : t.status === "error" ? ko.ledger.closeFail : ko.ledger.closeStopped;
@@ -114,7 +113,7 @@ function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff,
         </div>
       )}
       {(choiceBlocks.length > 0 || choicePending) && (
-        <Choices blocks={choiceBlocks} pending={choicePending} picked={picked} latest={latest} disabled={chooseOff || running} onSubmit={onChoose} onOther={onOther} />
+        <Choices blocks={choiceBlocks} pending={choicePending} picked={picked} latest={latest} disabled={chooseOff || running} onSubmit={onChoose} />
       )}
       {running ? (
         <p className="job-wait stamp stamp-run" role="status">
@@ -276,7 +275,6 @@ export function Orders({ onUndo, turns, folder, blocked, running, onSend, onStop
                         setPicks((m) => ({ ...m, [x.id]: p }));
                         onSend(msg);
                       }}
-                      onOther={(q) => fill(`${q} → `)}
                       onUndo={onUndo}
                       filesOpen={open === x.id}
                       onFiles={() => {

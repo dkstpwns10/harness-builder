@@ -1,3 +1,5 @@
+import sampleClaude from "./fixtures/interview-claude.txt?raw";
+import sampleLoose from "./fixtures/interview-loose.txt?raw";
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
 import { ko } from "../i18n/ko";
 import type { Change, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent } from "./types";
@@ -200,7 +202,10 @@ const mock = {
     this.emit(turnId, { kind: "session", sessionId: "mock-session", model: "mock" }, 300);
     const one = "```선택\n질문: 보고서 표는 어떤 순서로 정리할까요?\n- 거래처 이름순 (추천) | 찾기 쉬워요\n- 매출 많은 순 | 중요한 곳이 먼저 보여요\n- 날짜순 | 최근 거래부터 보여요\n```";
     const two = "```선택\n질문: 표는 어떤 순서로 정리할까요?\n- 거래처 이름순 (추천) | 찾기 쉬워요\n- 매출 많은 순\n```\n\n```선택\n질문(여러 개): 어떤 것을 넣을까요?\n- 합계 줄 | 맨 아래에 더해요\n- 그래프\n- 요약 문장 (추천)\n```";
-    const text = `정리 방식은 취향에 따라 달라서 먼저 여쭤볼게요.\n\n${/둘|두 개/.test(prompt) ? two : one}`;
+    // "인터뷰" → 실제 AI 답 그대로 (형식 지킨 Claude 답 / "형식 없이"면 번호 목록으로 쓴 옛 답)
+    const text = /인터뷰/.test(prompt)
+      ? (/형식 없이/.test(prompt) ? sampleLoose : sampleClaude).replace(/^\s+/, "")
+      : `정리 방식은 취향에 따라 달라서 먼저 여쭤볼게요.\n\n${/둘|두 개/.test(prompt) ? two : one}`;
     [...text].forEach((ch, i) => this.emit(turnId, { kind: "textDelta", messageId: "msg_mock_c", text: ch }, 600 + i * 6));
     const end = 600 + text.length * 6 + 200;
     this.emit(turnId, { kind: "done", isError: false, result: text, durationMs: end, sessionId: "mock-session" }, end);
@@ -210,7 +215,7 @@ const mock = {
     this.interviewTurn = prompt.startsWith(ko.interview.start);
     const m1 = "msg_mock_1";
     const m2 = "msg_mock_2";
-    if (/골라|물어/.test(prompt)) return this.sendChoices(turnId, prompt);
+    if (/골라|물어|인터뷰/.test(prompt) && !prompt.startsWith(ko.interview.start)) return this.sendChoices(turnId, prompt);
     if (engine === "codex") return this.sendCodex(turnId);
     if (engine === "gemini") return this.sendGemini(turnId);
     this.emit(turnId, { kind: "session", sessionId: "mock-session", model: "mock" }, 300);

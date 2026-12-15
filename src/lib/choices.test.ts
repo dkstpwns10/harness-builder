@@ -9,7 +9,7 @@ assert.equal(r.body, "본문이에요.");
 assert.equal(r.blocks.length, 1);
 assert.equal(r.blocks[0].question, "순서는?");
 assert.equal(r.blocks[0].multi, false);
-assert.deepEqual(r.blocks[0].options[0], { label: "이름순", desc: "찾기 쉬워요", recommended: true });
+assert.deepEqual(r.blocks[0].options[0], { label: "이름순", desc: "찾기 쉬워요", recommended: true, other: false });
 assert.equal(r.blocks[0].options[1].recommended, false);
 assert.equal(r.pending, false);
 
@@ -39,3 +39,58 @@ assert.equal(r.blocks.length, 0);
 assert.equal(r.pending, false);
 
 console.log("choices: ok");
+
+// ---- 실제 AI 답(형식을 안 지킨 인터뷰 질문 3개) → 카드 3장
+import { readFileSync } from "node:fs";
+{
+  const real = readFileSync(new URL("./fixtures/interview-loose.txt", import.meta.url), "utf8");
+  const r = parseChoices(real, { loose: true });
+  assert.equal(r.blocks.length, 3, "질문 3개 모두");
+  assert.match(r.blocks[0].question, /어디에 올리시나요/);
+  assert.equal(r.blocks[0].options.length, 3);
+  assert.equal(r.blocks[0].options[2].other, true, "기타 (직접 적어 주세요) → 적는 칸");
+  assert.equal(r.blocks[1].options[0].recommended, true);
+  assert.equal(r.blocks[2].multi, true, "해당하는 걸 모두 → 여러 개");
+  assert.equal(r.blocks[2].options.length, 4);
+  assert.ok(!/\*\*/.test(r.blocks[2].options[0].label) && !/추천/.test(r.blocks[2].options[0].label));
+  assert.match(r.body, /폴더를 먼저 살펴봤어요/);
+  assert.match(r.body, /답해 주시면/);
+  assert.ok(!/①/.test(r.body), "선택지 줄은 본문에서 빠짐");
+  // 스트리밍 중(loose 아님)에는 손대지 않는다
+  assert.equal(parseChoices(real).blocks.length, 0);
+}
+
+// ---- 블록 하나에 질문 여러 개 → 질문마다 카드
+{
+  const r = parseChoices("```선택\n질문: 하나?\n- 가\n- 나\n질문(여러 개): 둘?\n- 다\n- 라\n- 기타\n```");
+  assert.equal(r.blocks.length, 2);
+  assert.equal(r.blocks[1].multi, true);
+  assert.equal(r.blocks[1].options[2].other, true);
+}
+
+// ---- 본문 중간의 평범한 목록은 카드로 바꾸지 않는다
+{
+  const r = parseChoices("이렇게 정리했어요.\n\n어떤 파일이 바뀌었나요?\n- 보고서.md\n- 요약.md\n\n" + "자세한 설명이 길게 이어집니다. ".repeat(20), { loose: true });
+  assert.equal(r.blocks.length, 0);
+}
+console.log("choices: real-sample ok");
+
+// ---- 실제 AI 답(새 안내문 뒤): Claude 3블록, Codex 3블록
+{
+  const c = parseChoices(readFileSync(new URL("./fixtures/interview-claude.txt", import.meta.url), "utf8"), { loose: true });
+  assert.equal(c.blocks.length, 3);
+  assert.equal(c.blocks[0].options[2].other, true, "다른 일이에요 | 아래 칸에 적어 주세요 → 적는 칸");
+  assert.equal(c.blocks[2].options[2].other, true, "예: 300자 이내처럼 적어 주세요 → 적는 칸");
+  assert.equal(c.blocks[1].options[0].other, false);
+  assert.ok(!c.body.includes("```"));
+  const x = parseChoices(readFileSync(new URL("./fixtures/interview-codex.txt", import.meta.url), "utf8"), { loose: true });
+  assert.equal(x.blocks.length, 3);
+  assert.ok(x.blocks.every((b) => b.options.length === 3));
+}
+console.log("choices: claude/codex samples ok");
+{
+  const r = parseChoices(readFileSync(new URL("./fixtures/interview-loose.txt", import.meta.url), "utf8"), { loose: true });
+  assert.equal(r.blocks[0].options[2].label, "기타");
+  assert.equal(r.blocks[0].options[2].desc, "직접 적어 주세요");
+}
+console.log("choices: other label ok");

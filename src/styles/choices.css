@@ -16,6 +16,9 @@
 .choice-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); font-weight: var(--weight-bold); overflow-wrap: anywhere; }
 .choice-rec { font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--color-text-muted); }
 .choice-desc { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
-.choice-other { justify-self: start; }
-.choice-send { justify-self: start; }
+.choice-no { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; margin-right: var(--space-2); border-radius: var(--radius-full); background: var(--color-surface-2); font-size: var(--text-xs); }
+.choice-opt[data-other]:not([data-on]) .choice-label { font-weight: var(--weight-medium); color: var(--color-text-muted); }
+.choice-note { min-height: 0; }
+.choice-foot { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.choice-progress { font-size: var(--text-sm); color: var(--color-text-muted); }
 .choice-pending { font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--color-text-subtle); }

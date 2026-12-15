@@ -87,6 +87,8 @@ export default function App() {
   const [hFlows, setHFlows] = useState<FlowList | null>(null);
   const folderRef = useRef<string | null>(folder);
   folderRef.current = folder;
+  const engineRef = useRef(engine);
+  engineRef.current = engine;
   const turnsRef = useRef<Turn[]>([]);
   turnsRef.current = turns;
   // 마지막 규칙 반영 작업 (자동 점검이 끝까지 기다린다)
@@ -139,7 +141,7 @@ export default function App() {
     setHFlows(null);
     if (folder) {
       refreshHarness(folder);
-      textSync(folder).catch(() => {}); // 문서 텍스트 층: AI가 원본 대신 읽을 글을 미리 (바뀐 것만)
+      syncText(folder); // 문서 텍스트 층: AI가 원본 대신 읽을 글을 미리 (바뀐 것만)
     }
   }, [folder, refreshHarness]);
 
@@ -158,7 +160,7 @@ export default function App() {
         const t = turnsRef.current.find((x) => x.id === id);
         const dir = folderRef.current;
         // 답에서 새로 생기거나 바뀐 문서도 텍스트로 (다음 답이 원본 대신 읽게)
-        if (dir) textSync(dir).catch(() => {});
+        if (dir) syncText(dir);
         // 흐름 폴더는 사용자 작업 폴더에 있어서, 어떤 답이든 끝나면 단계 상태를 새로 읽는다
         if (dir)
           flowList(dir).then(
@@ -342,6 +344,32 @@ export default function App() {
   // 스킬 만들기에 미리 채울 한 문장: 첫 규칙 만들기에서 적은 일
   const startPrefix = ko.start.historyPrompt("");
   const skillSeed = history.find((e) => e.id.startsWith("start-"))?.prompt.replace(startPrefix, "") ?? "";
+  /** 문서 텍스트 층을 맞추고, AI가 열어 본 스캔 문서의 흐린 쪽을 싼 모델로 옮겨 적는다 (옮겼으면 맡긴 일에 사용량과 함께 남긴다) */
+  const syncText = useCallback((dir: string) => {
+    const at = Date.now();
+    const eng = engineRef.current;
+    textSync(dir, eng).then(
+      (r) => {
+        if (!r?.filled.pages) return;
+        const pct = r.filled.usage ? usagePercent(r.filled.usage, eng) : undefined;
+        const text = `${ko.textFill.done(r.filled.pages)}${pct ? ` (${ko.usage.label} ${formatPercent(pct)})` : ""}`;
+        setHistory(
+          upsertHistory(dir, {
+            id: `textfill-${at}`,
+            prompt: ko.textFill.historyPrompt,
+            engine: eng,
+            startedAt: at,
+            seconds: Math.max(1, Math.round((Date.now() - at) / 1000)),
+            status: "done",
+            files: [],
+            answer: text,
+            usagePct: pct,
+          }),
+        );
+      },
+      () => {},
+    );
+  }, []);
   const onSkillDone = async (r: SkillResult, sentence: string, at: number) => {
     const dir = folder;
     if (!dir) return;

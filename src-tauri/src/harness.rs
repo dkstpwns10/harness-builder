@@ -35,6 +35,15 @@ pub struct TextSync {
     pub total: u64,
     pub empty: u64,
     pub failed: u64,
+    /// OCR이 아직 남은 문서 (다시 돌리면 이어서)
+    #[serde(default)]
+    pub pending: u64,
+    /// 흐린 쪽이 남은 문서
+    #[serde(default)]
+    pub low: u64,
+    /// 다른 변환이 OCR 중
+    #[serde(default)]
+    pub busy: bool,
 }
 
 pub async fn text_sync(dir: &Path) -> Option<TextSync> {

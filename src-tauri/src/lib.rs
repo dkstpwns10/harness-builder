@@ -7,6 +7,7 @@ pub mod skills;
 pub mod start;
 pub mod newskill;
 pub mod stream;
+pub mod textfill;
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -488,10 +489,32 @@ async fn pack_set(dir: String, name: String, on: bool) -> Result<String, String>
     Ok(format!("{out}\n{gen}").trim().to_string())
 }
 
-/// 폴더를 열 때와 답이 끝날 때 앱이 조용히 부른다 (바뀐 문서만 바꾼다)
+#[derive(serde::Serialize)]
+struct TextResult {
+    #[serde(flatten)]
+    sync: harness::TextSync,
+    /// AI가 옮겨 적은 흐린 쪽 수와 사용량
+    filled: textfill::Filled,
+}
+
+/// 폴더를 열 때와 답이 끝날 때 앱이 조용히 부른다 (바뀐 문서만 바꾼다).
+/// 스캔 문서 OCR은 한 번에 60초까지라 남으면 몇 번 더 돌리고, AI가 열어 본 문서의 흐린 쪽은 싼 모델로 옮겨 적는다.
 #[tauri::command]
-async fn text_sync(dir: String) -> Option<harness::TextSync> {
-    harness::text_sync(Path::new(&dir)).await
+async fn text_sync(app: tauri::AppHandle, dir: String, engine: Option<String>) -> Option<TextResult> {
+    use tauri::Manager;
+    let d = Path::new(&dir);
+    let mut sync = harness::text_sync(d).await?;
+    for _ in 0..5 {
+        if sync.pending == 0 || sync.busy || sync.converted == 0 {
+            break;
+        }
+        sync = harness::text_sync(d).await?;
+    }
+    let filled = match (engine, app.path().app_cache_dir()) {
+        (Some(e), Ok(cache)) => textfill::fill_wanted(&cache, d, &e).await,
+        _ => textfill::Filled::default(),
+    };
+    Some(TextResult { sync, filled })
 }
 
 #[tauri::command]

@@ -82,6 +82,10 @@ export const ko = {
     nextBody: "AI가 이 일을 할 때 펼쳐 보는 전문가용 작업 안내서예요. 방금 적은 일로 바로 만들 수 있어요.",
     nextButton: "스킬 만들러 가기",
   },
+  textFill: {
+    historyPrompt: "흐린 문서 옮겨 적기",
+    done: (pages: number) => `스캔이 흐려 읽지 못한 ${pages}쪽을 AI가 옮겨 적어 두었어요. 다음부터는 이 글을 읽어요.`,
+  },
   usage: {
     label: "사용량",
     today: "오늘 사용량",

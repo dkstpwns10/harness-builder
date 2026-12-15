@@ -2,7 +2,7 @@ import sampleClaude from "./fixtures/interview-claude.txt?raw";
 import sampleLoose from "./fixtures/interview-loose.txt?raw";
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
 import { ko } from "../i18n/ko";
-import type { Change, Facts, SkillInput, SkillResult, StartInput, StartResult, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, MineSkill, PackList, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent } from "./types";
+import type { Change, Facts, SkillInput, SkillResult, StartInput, StartResult, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, MineSkill, PackList, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent, Usage } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -43,7 +43,18 @@ export const ruleRead = (dir: string, name: string) => call<RuleDetail>("project
 export const ruleWrite = (dir: string, name: string, body: string) => call<string>("project_rule_write", { dir, name, body }, () => mock.ruleWrite(name, body));
 export const ruleToggle = (dir: string, name: string, on: boolean) => call<string>("project_rule_toggle", { dir, name, on }, () => mock.ruleToggle(name, on));
 /** 바뀐 문서(PDF·엑셀·워드·한글)만 텍스트로 바꾼다 — 폴더를 열 때와 답이 끝날 때 조용히 */
-export const textSync = (dir: string) => call<{ converted: number; total: number; empty: number; failed: number } | null>("text_sync", { dir }, async () => null);
+export interface TextSyncResult {
+  converted: number;
+  total: number;
+  empty: number;
+  failed: number;
+  pending: number;
+  low: number;
+  busy: boolean;
+  /** AI가 옮겨 적은 흐린 쪽 (열어 본 문서만) */
+  filled: { pages: number; usage: Usage | null };
+}
+export const textSync = (dir: string, engine?: string) => call<TextSyncResult | null>("text_sync", { dir, engine }, async () => null);
 export const skillMake = (dir: string, engine: Engine, input: SkillInput) => call<SkillResult>("skill_make", { dir, engine, input }, () => mock.skillMake(input));
 export const startFacts = (dir: string) => call<Facts>("start_facts", { dir }, () => mock.facts());
 export const startMake = (dir: string, engine: Engine, input: StartInput) => call<StartResult>("start_make", { dir, engine, input }, () => mock.startMake(input));

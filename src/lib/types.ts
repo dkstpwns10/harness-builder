@@ -145,6 +145,8 @@ export interface Turn {
   undone?: string;
   /** 이 답에서 바뀐 규칙을 하네스에 반영한 결과 (결산 줄에 보임) */
   rulesNote?: { ok: boolean; text: string };
+  /** 이 답에서 처음 파일을 보관한 경로 (_보관/처음/…) */
+  kept?: string[];
   prompt: string;
   startedAt: number;
   status: "running" | "done" | "error" | "stopped";

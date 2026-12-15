@@ -82,6 +82,16 @@ export const ko = {
     nextBody: "AI가 이 일을 할 때 펼쳐 보는 전문가용 작업 안내서예요. 방금 적은 일로 바로 만들 수 있어요.",
     nextButton: "스킬 만들러 가기",
   },
+  keep: {
+    note: (paths: string[]) =>
+      paths.length === 1
+        ? `'${paths[0].split("/").pop()}'의 고치기 전 파일을 _보관/처음/ 폴더에 보관했어요.`
+        : `고치기 전 처음 파일 ${paths.length}개를 _보관/처음/ 폴더에 보관했어요.`,
+    remove: "지우기",
+    removing: "지우는 중…",
+    removed: "처음 파일을 지웠어요. 2주 안에는 AI에게 되살려 달라고 하면 돼요.",
+    failed: "지우지 못했어요. 다시 눌러 주세요.",
+  },
   textFill: {
     historyPrompt: "흐린 문서 옮겨 적기",
     done: (pages: number) => `스캔이 흐려 읽지 못한 ${pages}쪽을 AI가 옮겨 적어 두었어요. 다음부터는 이 글을 읽어요.`,

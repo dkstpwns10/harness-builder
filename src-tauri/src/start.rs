@@ -34,7 +34,7 @@ pub struct Facts {
 
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 6;
-const SKIP_DIRS: &[&str] = &["node_modules", "target", "__pycache__", "venv", "dist", "build"];
+const SKIP_DIRS: &[&str] = &["node_modules", "target", "__pycache__", "venv", "dist", "build", "_보관"];
 
 pub fn kind_of(name: &str) -> &'static str {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
@@ -371,7 +371,7 @@ mod tests {
     #[test]
     fn facts_count_kinds_and_skip_hidden() {
         let d = tmp("facts");
-        for p in ["1.pdf", "2.xlsx", "a/3.xlsx", "a/b/사진.JPG", ".harness/x.md", "node_modules/m.js", "메모.txt", "AGENTS.md", "CLAUDE.md", "docs/decisions.md", "docs/prd/x.md"] {
+        for p in ["1.pdf", "2.xlsx", "a/3.xlsx", "a/b/사진.JPG", ".harness/x.md", "node_modules/m.js", "_보관/처음/2.xlsx", "메모.txt", "AGENTS.md", "CLAUDE.md", "docs/decisions.md", "docs/prd/x.md"] {
             let f = d.join(p);
             std::fs::create_dir_all(f.parent().unwrap()).unwrap();
             std::fs::write(f, "x").unwrap();

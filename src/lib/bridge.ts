@@ -54,6 +54,8 @@ export interface TextSyncResult {
   /** AI가 옮겨 적은 흐린 쪽 (열어 본 문서만) */
   filled: { pages: number; usage: Usage | null };
 }
+export const textKeep = (dir: string, since: number) => call<string[]>("text_keep", { dir, since }, async () => ["_보관/처음/정산/11월 정산.xlsx"]);
+export const textUnkeep = (dir: string, paths: string[]) => call<void>("text_unkeep", { dir, paths }, async () => undefined);
 export const textSync = (dir: string, engine?: string) => call<TextSyncResult | null>("text_sync", { dir, engine }, async () => null);
 export const skillMake = (dir: string, engine: Engine, input: SkillInput) => call<SkillResult>("skill_make", { dir, engine, input }, () => mock.skillMake(input));
 export const startFacts = (dir: string) => call<Facts>("start_facts", { dir }, () => mock.facts());

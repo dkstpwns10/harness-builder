@@ -6,6 +6,7 @@ import { Avatar } from "./Avatar";
 import { Home, RecentSide, buildTodo } from "./OrdersHome";
 import { Choices, type Picked } from "./Choices";
 import { formatPercent } from "../lib/usage";
+import { textUnkeep } from "../lib/bridge";
 import { parseChoices } from "../lib/choices";
 import { IconSend, IconStop } from "./Icons";
 import { ApprovalCard, PermMenu, type Decide } from "./Permission";
@@ -62,6 +63,31 @@ function FileList({ files }: { files: { path: string; kind?: Kind }[] }) {
         );
       })}
     </ul>
+  );
+}
+
+/** 처음 파일 보관 한 줄 + 지우기 (지워도 되돌리기 보관소에 2주 남는다) */
+function KeptNote({ paths, folder }: { paths: string[]; folder: string }) {
+  const [state, setState] = useState<"kept" | "busy" | "removed" | "failed">("kept");
+  if (state === "removed") return <p className="notice">{ko.keep.removed}</p>;
+  return (
+    <p className="notice notice-ok kept-note">
+      <span>{state === "failed" ? ko.keep.failed : ko.keep.note(paths)}</span>
+      <button
+        type="button"
+        className="btn btn-quiet btn-sm"
+        disabled={state === "busy"}
+        onClick={() => {
+          setState("busy");
+          textUnkeep(folder, paths).then(
+            () => setState("removed"),
+            () => setState("failed"),
+          );
+        }}
+      >
+        {state === "busy" ? ko.keep.removing : ko.keep.remove}
+      </button>
+    </p>
   );
 }
 
@@ -139,6 +165,7 @@ function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff,
           {t.status === "error" && t.error && <p className="notice notice-error">{`${ko.ledger.failed} ${t.error}`}</p>}
           {t.status === "stopped" && <p className="notice notice-warn">{ko.ledger.stopped}</p>}
           {t.rulesNote && <p className={`notice ${t.rulesNote.ok ? "notice-ok" : "notice-error"}`}>{t.rulesNote.text}</p>}
+          {t.kept && t.kept.length > 0 && folder && <KeptNote paths={t.kept} folder={folder} />}
           <div className="close-line">
             <p className="close-facts">
               {t.status === "done" ? (

@@ -13,6 +13,7 @@ import {
   packSet,
   flowCheck,
   flowList,
+  textKeep,
   textSync,
   harnessGenerate,
   harnessInstall,
@@ -171,6 +172,12 @@ export default function App() {
           const sync = turnChanges(dir, t.since)
             .then(async (changes) => {
               setTurns((cur) => cur.map((x) => (x.id === t.id ? { ...x, changes } : x)));
+              // 고쳐진 문서의 처음 파일은 묻지 않고 _보관/처음/ 에 (지우기는 답 카드에서 한 번에)
+              if (changes.some((c) => c.change === "modified"))
+                textKeep(dir, t.since!).then(
+                  (kept) => kept.length && setTurns((cur) => cur.map((x) => (x.id === t.id ? { ...x, kept } : x))),
+                  () => {},
+                );
               // 이 답에서 프로젝트 규칙이 바뀌었으면 하네스에 반영하고 규칙 화면을 새로 읽는다
               if (!changes.some((c) => c.path.replace(/\\/g, "/").replace(/^\.\//, "").startsWith(".harness/project/"))) return null;
               let ok = true;

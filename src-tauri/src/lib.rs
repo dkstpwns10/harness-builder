@@ -532,6 +532,29 @@ fn harness_rules(dir: String) -> harness::RulesView {
     harness::rules(Path::new(&dir))
 }
 
+/// 답에서 고쳐진 문서의 처음 파일을 `_보관/처음/`에 둔다 (이미 있으면 그대로). 새로 보관한 경로
+#[tauri::command]
+async fn text_keep(dir: String, since: i64) -> Vec<String> {
+    if since <= 0 || !harness::installed(Path::new(&dir)) {
+        return vec![];
+    }
+    match harness::run(Path::new(&dir), &["text", "keep", "--since", &since.to_string(), "--json"]).await {
+        Ok((true, out)) => serde_json::from_str(out.lines().last().unwrap_or("[]")).unwrap_or_default(),
+        _ => vec![],
+    }
+}
+
+/// 보관한 처음 파일 지우기 (지우기 전에 되돌리기 보관소에 넣는다)
+#[tauri::command]
+async fn text_unkeep(dir: String, paths: Vec<String>) -> Result<(), String> {
+    let mut args = vec!["text", "unkeep"];
+    args.extend(paths.iter().map(String::as_str));
+    match harness::run(Path::new(&dir), &args).await? {
+        (true, _) => Ok(()),
+        (false, out) => Err(out),
+    }
+}
+
 #[tauri::command]
 async fn turn_changes(dir: String, since: i64) -> Result<Vec<harness::Change>, String> {
     if since <= 0 || !harness::installed(Path::new(&dir)) {
@@ -591,7 +614,7 @@ pub fn run() {
         .manage(TurnControl::default())
         .invoke_handler(tauri::generate_handler![
             detect_clis, inspect_folder, send_message, answer_approval, stop_turn, smoke_config, smoke_report,
-            harness_status, harness_install, harness_trust, harness_rules, pack_list, pack_set, flow_list, flow_check, text_sync, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
+            harness_status, harness_install, harness_trust, harness_rules, pack_list, pack_set, flow_list, flow_check, text_sync, text_keep, text_unkeep, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
             skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skills_mine, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary, start::start_facts, start::start_make, newskill::skill_make
         ])
         .run(tauri::generate_context!())

@@ -7,7 +7,7 @@ export const DONTS = ["원본 파일 지우기·덮어쓰기", "밖으로 보내
 export const CHECKS = ["분량·형식이 맞는지", "숫자·합계가 맞는지", "빠진 항목이 없는지", "맞춤법·말투", "날짜·이름 같은 사실", "테스트·실행 확인", "내가 직접 보고 확정"] as const;
 export const AUTONOMY = ["알아서 하고 끝에 알려 주기", "중요한 단계마다 물어보기", "시작 전에 계획부터 보여 주기"] as const;
 
-export type FieldId = "office" | "docs" | "marketing" | "study" | "dev" | "general";
+export type FieldId = "office" | "docs" | "marketing" | "study" | "service" | "people" | "dev" | "general";
 
 interface Field {
   label: string;
@@ -32,7 +32,7 @@ export const FIELDS: Record<FieldId, Field> = {
   },
   docs: {
     label: "문서 작성",
-    words: /보고서|기획|문서|회의록|제안서|공문|계약서|매뉴얼|보도자료|번역|요약|안내문|기안|품의/,
+    words: /보고서|기획|문서|회의록|제안서|공문|공지|계약서|매뉴얼|보도자료|번역|요약|안내문|가정통신문|기안|품의/,
     outputs: ["글·문서"],
     donts: [ORIGINAL, "밖으로 보내기(메일·게시)"],
     checks: ["분량·형식이 맞는지", "맞춤법·말투", "날짜·이름 같은 사실"],
@@ -54,6 +54,22 @@ export const FIELDS: Record<FieldId, Field> = {
     checks: ["분량·형식이 맞는지", "날짜·이름 같은 사실", "빠진 항목이 없는지"],
     hint: "인용과 내 글을 구분하고 출처를 정해진 형식으로 단다. 없는 출처를 만들지 않는다. 수치·인용은 원문과 대조한다. 제출 양식(분량·서식·마감)을 지킨다. 과제 규정상 AI 도움을 밝혀야 하면 그렇게 한다.",
   },
+  service: {
+    label: "고객 응대·민원",
+    words: /민원|고객|응대|문의|클레임|컴플레인|상담|답장|회신|불만|cs\b|CS\b|환불|교환/,
+    outputs: ["메일·메시지"],
+    donts: [ORIGINAL, "밖으로 보내기(메일·게시)", "개인정보를 다른 곳에 적기"],
+    checks: ["빠진 항목이 없는지", "날짜·이름 같은 사실", "내가 직접 보고 확정"],
+    hint: "요청·질문을 하나도 빠짐없이 답한다. 규정·약관 등 근거가 있는 것만 약속하고, 처리 기한이나 보상은 확인 없이 약속하지 않는다. 사과와 공감은 하되 책임을 단정하지 않는다. 다른 사람(이웃·상대방)에게 민원인이 누구인지 알리지 않는다. 개인정보는 그 건에만 쓴다. 정중한 말투와 기관의 정해진 형식(인사·맺음말)을 지킨다.",
+  },
+  people: {
+    label: "인사·채용",
+    words: /채용|면접|이력서|지원자|인사|평가|근태|급여\s?명세|교육\s?계획|온보딩|퇴사|입사/,
+    outputs: ["글·문서", "표(엑셀)"],
+    donts: [ORIGINAL, "밖으로 보내기(메일·게시)", "개인정보를 다른 곳에 적기"],
+    checks: ["빠진 항목이 없는지", "날짜·이름 같은 사실", "내가 직접 보고 확정"],
+    hint: "지원자·직원의 개인정보는 필요한 곳에만 쓰고 다른 문서로 옮기지 않는다. 나이·성별·출신 등 차별 소지가 있는 기준을 쓰지 않는다. 평가는 정해진 기준과 근거(사실)로만 쓴다. 근로 조건·급여는 원본 자료와 대조한다. 결과 통보는 사람이 확인한 뒤에만 한다.",
+  },
   dev: {
     label: "개발",
     words: /코드|개발|프로그램|앱|웹\s?사이트|서버|api|API|버그|스크립트|배포/,
@@ -72,14 +88,15 @@ export const FIELDS: Record<FieldId, Field> = {
   },
 };
 
-const FACT_FIELD: Record<string, FieldId> = { 코드: "dev", 표: "office" };
+
 const FACT_OUTPUT: Record<string, string> = { 표: "표(엑셀)", 문서: "글·문서", PDF: "글·문서", 글: "글·문서", "발표 자료": "발표 자료", 이미지: "그림·사진", 코드: "코드" };
 
-/** 한 문장의 낱말이 먼저, 없으면 폴더에서 가장 많은 파일 종류로 분야를 고른다 */
+/** 한 문장의 낱말로 분야를 고른다. 맞는 팩이 없으면 "일반" — AI가 하는 일을 보고 분야를 스스로 정한다.
+ *  파일 종류로는 분야를 짐작하지 않는다 (엑셀이 있다고 정산 일은 아니다). 예외: 파일 절반 이상이 코드인 폴더. */
 export function detectField(sentence: string, facts: Facts | null): FieldId {
-  for (const id of ["office", "marketing", "study", "dev", "docs"] as FieldId[]) if (FIELDS[id].words.test(sentence)) return id;
-  const top = facts?.kinds.find((k) => k.kind !== "기타");
-  return (top && FACT_FIELD[top.kind]) || "general";
+  for (const id of ["service", "people", "office", "marketing", "study", "dev", "docs"] as FieldId[]) if (FIELDS[id].words.test(sentence)) return id;
+  const code = facts?.kinds.find((k) => k.kind === "코드")?.count ?? 0;
+  return facts && facts.total > 0 && code * 2 >= facts.total ? "dev" : "general";
 }
 
 export interface Picks {

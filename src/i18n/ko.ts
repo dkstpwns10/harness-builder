@@ -82,6 +82,11 @@ export const ko = {
     nextBody: "AI가 이 일을 할 때 펼쳐 보는 전문가용 작업 안내서예요. 방금 적은 일로 바로 만들 수 있어요.",
     nextButton: "스킬 만들러 가기",
   },
+  check: {
+    found: (n: number) => `코드 점검에서 확인할 곳 ${n}개`,
+    passed: (kinds: string[], files: number) => `코드 점검 통과 — ${kinds.join("·")} (결과물 ${files}개)`,
+    hint: "고쳐야 하면 '점검에 걸린 곳 고쳐 줘'라고 말하면 돼요. 일부러 그런 값이면 그대로 두세요.",
+  },
   keep: {
     note: (paths: string[]) =>
       paths.length === 1

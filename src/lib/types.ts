@@ -147,6 +147,8 @@ export interface Turn {
   rulesNote?: { ok: boolean; text: string };
   /** 이 답에서 처음 파일을 보관한 경로 (_보관/처음/…) */
   kept?: string[];
+  /** 이 답의 결과물 점검 (코드로 잰 것) */
+  check?: CheckResult;
   prompt: string;
   startedAt: number;
   status: "running" | "done" | "error" | "stopped";
@@ -278,4 +280,11 @@ export interface SkillResult {
   unverified: string[];
   usage: Usage | null;
   syncError: string | null;
+}
+
+/** harness check --json */
+export interface CheckResult {
+  files: string[];
+  kinds: string[];
+  findings: { file: string; kind: string; msg: string }[];
 }

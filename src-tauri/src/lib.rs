@@ -544,6 +544,17 @@ async fn text_keep(dir: String, since: i64) -> Vec<String> {
     }
 }
 
+/// 답에서 생기거나 바뀐 결과물을 코드로 점검한다 (합계·날짜·분량 등, AI 사용량 0). 하네스가 없거나 예전 버전이면 None
+#[tauri::command]
+async fn harness_check(dir: String, since: i64) -> Option<serde_json::Value> {
+    if since <= 0 || !harness::installed(Path::new(&dir)) {
+        return None;
+    }
+    // 걸린 것이 있으면 종료 코드가 1 — 출력은 같다
+    let (_, out) = harness::run(Path::new(&dir), &["check", "--since", &since.to_string(), "--json"]).await.ok()?;
+    serde_json::from_str(out.lines().last()?).ok()
+}
+
 /// 보관한 처음 파일 지우기 (지우기 전에 되돌리기 보관소에 넣는다)
 #[tauri::command]
 async fn text_unkeep(dir: String, paths: Vec<String>) -> Result<(), String> {
@@ -614,7 +625,7 @@ pub fn run() {
         .manage(TurnControl::default())
         .invoke_handler(tauri::generate_handler![
             detect_clis, inspect_folder, send_message, answer_approval, stop_turn, smoke_config, smoke_report,
-            harness_status, harness_install, harness_trust, harness_rules, pack_list, pack_set, flow_list, flow_check, text_sync, text_keep, text_unkeep, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
+            harness_status, harness_install, harness_trust, harness_rules, pack_list, pack_set, flow_list, flow_check, text_sync, text_keep, text_unkeep, harness_check, harness_generate, project_rule_read, project_rule_write, project_rule_toggle, turn_changes, undo_turn,
             skills::skills_sources, skills::skills_source_add, skills::skills_source_remove, skills::skills_list, skills::skill_inspect, skills::skills_installed, skills::skills_mine, skills::skill_install, skills::skill_toggle, skills::skill_check_update, skills::skills_recommend, skills::skill_ai_summary, start::start_facts, start::start_make, newskill::skill_make
         ])
         .run(tauri::generate_context!())

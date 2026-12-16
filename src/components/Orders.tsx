@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { EDIT_TOOLS, ko } from "../i18n/ko";
 import type { HistoryEntry } from "../lib/history";
-import type { Block, CliStatus, Engine, FlowList, Turn } from "../lib/types";
+import type { Block, CheckResult, CliStatus, Engine, FlowList, Turn } from "../lib/types";
 import { Avatar } from "./Avatar";
 import { Home, RecentSide, buildTodo } from "./OrdersHome";
 import { Choices, type Picked } from "./Choices";
@@ -63,6 +63,29 @@ function FileList({ files }: { files: { path: string; kind?: Kind }[] }) {
         );
       })}
     </ul>
+  );
+}
+
+/** 코드 점검 결과: 걸린 것이 있으면 목록, 없으면 한 줄 */
+function CheckNote({ check }: { check: CheckResult }) {
+  if (check.findings.length === 0) {
+    return check.kinds.length > 0 ? <p className="notice notice-ok">{ko.check.passed(check.kinds, check.files.length)}</p> : null;
+  }
+  return (
+    <div className="notice notice-warn check-note">
+      <p className="check-title">{ko.check.found(check.findings.length)}</p>
+      <ul className="check-list">
+        {check.findings.slice(0, 8).map((f, i) => (
+          <li key={i}>
+            <span className="check-where">
+              {f.file.split("/").pop()} · {f.kind}
+            </span>{" "}
+            {f.msg}
+          </li>
+        ))}
+      </ul>
+      <p className="check-hint">{ko.check.hint}</p>
+    </div>
   );
 }
 
@@ -165,6 +188,7 @@ function Job({ t, folder, latest, onUndo, filesOpen, onFiles, picked, chooseOff,
           {t.status === "error" && t.error && <p className="notice notice-error">{`${ko.ledger.failed} ${t.error}`}</p>}
           {t.status === "stopped" && <p className="notice notice-warn">{ko.ledger.stopped}</p>}
           {t.rulesNote && <p className={`notice ${t.rulesNote.ok ? "notice-ok" : "notice-error"}`}>{t.rulesNote.text}</p>}
+          {t.check && <CheckNote check={t.check} />}
           {t.kept && t.kept.length > 0 && folder && <KeptNote paths={t.kept} folder={folder} />}
           <div className="close-line">
             <p className="close-facts">

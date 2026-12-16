@@ -14,6 +14,7 @@ import {
   flowCheck,
   flowList,
   textKeep,
+  harnessCheck,
   textSync,
   harnessGenerate,
   harnessInstall,
@@ -172,6 +173,12 @@ export default function App() {
           const sync = turnChanges(dir, t.since)
             .then(async (changes) => {
               setTurns((cur) => cur.map((x) => (x.id === t.id ? { ...x, changes } : x)));
+              // 결과물 점검 (합계·날짜 등, 코드로 — AI 사용량 0)
+              if (changes.some((c) => c.change !== "deleted"))
+                harnessCheck(dir, t.since!).then(
+                  (check) => check && check.files.length > 0 && setTurns((cur) => cur.map((x) => (x.id === t.id ? { ...x, check } : x))),
+                  () => {},
+                );
               // 고쳐진 문서의 처음 파일은 묻지 않고 _보관/처음/ 에 (지우기는 답 카드에서 한 번에)
               if (changes.some((c) => c.change === "modified"))
                 textKeep(dir, t.since!).then(

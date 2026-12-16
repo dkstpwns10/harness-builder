@@ -2,7 +2,7 @@ import sampleClaude from "./fixtures/interview-claude.txt?raw";
 import sampleLoose from "./fixtures/interview-loose.txt?raw";
 // 화면 ↔ Rust 코어. Tauri 밖(브라우저 미리보기·시험)에서는 같은 모양의 가짜 응답을 쓴다.
 import { ko } from "../i18n/ko";
-import type { Change, Facts, SkillInput, SkillResult, StartInput, StartResult, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, MineSkill, PackList, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent, Usage } from "./types";
+import type { Change, Facts, SkillInput, SkillResult, StartInput, StartResult, FlowCheck, FlowList, Engine, CliStatus, FolderInfo, HarnessStatus, InstalledSkill, MineSkill, PackList, RuleDetail, RuleItem, RulesView, SkillAiSummary, SkillInspection, SkillRecommendation, SkillSource, SkillUpdateCheck, SourceListing, TurnEvent, UiEvent, Usage, CheckResult } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -56,6 +56,8 @@ export interface TextSyncResult {
 }
 export const textKeep = (dir: string, since: number) => call<string[]>("text_keep", { dir, since }, async () => ["_보관/처음/정산/11월 정산.xlsx"]);
 export const textUnkeep = (dir: string, paths: string[]) => call<void>("text_unkeep", { dir, paths }, async () => undefined);
+export const harnessCheck = (dir: string, since: number) =>
+  call<CheckResult | null>("harness_check", { dir, since }, async () => ({ files: ["정산/11월 정산.xlsx"], kinds: ["합계", "날짜"], findings: [{ file: "정산/11월 정산.xlsx", kind: "합계", msg: "시트 '11월' '합계' 줄 '금액' — 적힌 값 68,000, 위 숫자 3개의 합 68,500" }] }));
 export const textSync = (dir: string, engine?: string) => call<TextSyncResult | null>("text_sync", { dir, engine }, async () => null);
 export const skillMake = (dir: string, engine: Engine, input: SkillInput) => call<SkillResult>("skill_make", { dir, engine, input }, () => mock.skillMake(input));
 export const startFacts = (dir: string) => call<Facts>("start_facts", { dir }, () => mock.facts());
